@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-08-25T16:46:35.876Z",
+  "updatedAt": "2026-08-25T17:29:46.851Z",
   "quadrimestres": [
     {
       "period": "Q1",
@@ -1926,7 +1926,7 @@
           "department": "Quality Management",
           "evidenceLink": "https://drive.google.com/drive/folders/test-orcamento-evidence",
           "notes": "Documento revisto e validado pela equipa QM",
-          "submittedAt": "2026-08-25T16:46:34.264Z",
+          "submittedAt": "2026-08-25T17:29:45.011Z",
           "submittedBy": "Auditado",
           "incrementAchieved": 1,
           "submissionType": "Documento Elegível",
@@ -1944,7 +1944,7 @@
               "estrutura_navegacao": "Melhorar abas secundárias"
             },
             "score": 88,
-            "evaluatedAt": "2026-08-25T16:46:33.716Z",
+            "evaluatedAt": "2026-08-25T17:29:44.378Z",
             "evaluator": "Auditor QM",
             "isLocked": true
           },

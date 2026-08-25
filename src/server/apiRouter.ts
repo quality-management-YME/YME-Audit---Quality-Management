@@ -33,24 +33,47 @@ import { evaluateDocumentCompliance } from './gemini';
 import { duplicateAndPopulateGoogleDoc, isGoogleDriveConfigured, fetchGoogleDocPdfBuffer } from './googleDocsService';
 
 /**
- * Parses JSON body from raw request if needed
+ * Parses JSON body from raw request if needed (Supports Vercel serverless pre-parsed body, strings, and streams)
  */
 export async function parseJsonBody(req: any): Promise<any> {
-  if (req.body && typeof req.body === 'object') {
-    return req.body;
+  if (req.body !== undefined && req.body !== null) {
+    if (typeof req.body === 'object') return req.body;
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        return {};
+      }
+    }
   }
   return new Promise((resolve) => {
     let body = '';
+    let finished = false;
+    const done = (data: any) => {
+      if (finished) return;
+      finished = true;
+      resolve(data);
+    };
+
     req.on('data', (chunk: any) => {
       body += chunk;
     });
     req.on('end', () => {
       try {
-        resolve(JSON.parse(body || '{}'));
+        done(JSON.parse(body || '{}'));
       } catch {
-        resolve({});
+        done({});
       }
     });
+
+    // Safety timeout prevents hanging if serverless environment already consumed the stream
+    setTimeout(() => {
+      try {
+        done(JSON.parse(body || '{}'));
+      } catch {
+        done({});
+      }
+    }, 200);
   });
 }
 
@@ -68,10 +91,14 @@ function isPeriodLocked(period?: string): boolean {
  * Handle incoming API requests in a unified manner
  */
 export async function handleApiRequest(req: any, res: any): Promise<boolean> {
-  const url = req.url ? req.url.split('?')[0] : '';
+  const rawUrl = req.headers?.['x-matched-path'] || req.url || '';
+  let url = rawUrl.split('?')[0];
+  if (!url.startsWith('/api') && url.startsWith('/')) {
+    url = '/api' + url;
+  }
   const method = req.method;
 
-  if (!url.startsWith('/api/')) {
+  if (!url.startsWith('/api/') && url !== '/api') {
     return false; // Not an API request
   }
 

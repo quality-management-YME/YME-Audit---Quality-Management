@@ -19,7 +19,11 @@ export default async function handler(req: any, res: any) {
 
   // If database is configured, sync latest persistent state on request
   if (isDatabaseConfigured()) {
-    await syncDataStoreWithDb();
+    try {
+      await syncDataStoreWithDb();
+    } catch (dbErr) {
+      console.error('[Vercel DB Sync Warning]:', dbErr);
+    }
   }
 
   try {
