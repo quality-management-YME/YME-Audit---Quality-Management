@@ -32,7 +32,8 @@ import {
   Edit2,
   FileCheck,
   ShieldCheck,
-  Lock
+  Lock,
+  Info
 } from 'lucide-react';
 
 interface AuditadoViewProps {
