@@ -426,6 +426,17 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
             <ShieldCheck className="w-6 h-6 text-[#ff6ef6]" />
           </div>
 
+          {/* Nota Explicativa sobre Amostragem de 25% */}
+          <div className="bg-pink-50/60 border border-pink-200 rounded-xl p-4 text-xs text-slate-800 space-y-1">
+            <div className="flex items-center gap-1.5 font-black uppercase text-[#ff6ef6] tracking-wider text-[11px]">
+              <Info className="w-4 h-4 text-[#ff6ef6]" />
+              <span>Regra Institucional de Amostragem (25% dos Documentos)</span>
+            </div>
+            <p className="text-slate-700 leading-relaxed font-medium">
+              Todos os documentos elegíveis submetidos são obrigatoriamente auditados nos <strong>4 Critérios de Formatação (100% de cobertura)</strong>. Para a avaliação de Conteúdo e Rigor Técnico, a equipa de Quality Management aplica um algoritmo aleatório de amostragem de <strong>25% dos documentos elegíveis</strong> de cada departamento, garantindo representatividade estatística, imparcialidade e sustentabilidade operacional no processo de auditoria.
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {CONTENT_MAIN_CRITERIA.map((crit) => (
               <div key={crit.id} className="bg-slate-50 p-5 border border-slate-200 rounded-xl space-y-3">
@@ -469,9 +480,6 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
             <h2 className="text-2xl font-black uppercase tracking-tight mt-0.5">
               Plano de Atividades & Objetivos SMART (2026)
             </h2>
-            <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-              Consulta os objetivos estratégicos do teu departamento. Marca os objetivos trabalhados neste quadrimestre para submeter comprovativos.
-            </p>
           </div>
 
           <div className="flex items-center gap-3">
@@ -804,16 +812,10 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
             <span className="bg-[#151e33] text-white text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded">
               {selectedDept}
             </span>
-            <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest">
-              Painel do Auditado &bull; Submissão de Evidências
-            </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-black text-[#151e33] tracking-tight uppercase">
             Submissão de Evidências — {selectedPeriod}
           </h2>
-          <p className="text-xs text-slate-600 mt-1 max-w-3xl">
-            Passo 1: Seleciona os objetivos trabalhados neste quadrimestre. Passo 2: Insere os links de evidência e comentários para avaliação.
-          </p>
         </div>
 
         {/* Step Indicator */}
@@ -859,11 +861,6 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
               <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
                 Objetivos do Departamento ({deptObjectives.length})
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {isSubmissionsLocked
-                  ? 'As submissões encontram-se bloqueadas. Podes consultar os objetivos e o resumo.'
-                  : `Marca a checkbox dos objetivos trabalhados em ${selectedPeriod} para os quais vais submeter evidências.`}
-              </p>
             </div>
 
             {!isSubmissionsLocked && (
@@ -1008,9 +1005,6 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
               <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
                 Inserir Comprovativos dos Objetivos Selecionados ({selectedObjectivesList.length})
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Insere o link do documento e o comentário explicativo para cada objetivo a auditar.
-              </p>
             </div>
 
             <button
@@ -1120,11 +1114,6 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
               <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
                 Resumo das Submissões Registadas ({submittedObjectivesList.length})
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {isSubmissionsLocked
-                  ? 'O período está bloqueado. As submissões efetuadas encontram-se em modo de apenas leitura.'
-                  : 'Podes editar o link/comentário ou remover submissões antes do encerramento da auditoria.'}
-              </p>
             </div>
 
             {isSubmissionsLocked ? (

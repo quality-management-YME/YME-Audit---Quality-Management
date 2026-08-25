@@ -395,9 +395,6 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
           <h2 className="text-2xl font-black tracking-tight text-white uppercase mt-0.5">
             Fluxo Sequencial de Auditoria — {selectedDept} ({selectedPeriod})
           </h2>
-          <p className="text-xs text-slate-300 mt-1 max-w-2xl">
-            A auditoria interna é executada sequencialmente em 4 passos: Pré-Triagem, Atividades/Metas, Avaliação Unificada de Documentos e Dashboard Final.
-          </p>
         </div>
       </div>
 
@@ -662,7 +659,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
             <div className="bg-white p-6 border border-slate-200 rounded-2xl shadow-sm space-y-6">
               <div className="border-b border-slate-200 pb-3">
                 <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
-                  PASSO 2 DE 4: AVALIAÇÃO DE METAS (EXCLUSIVO "ATIVIDADE SIMPLES")
+                  PASSO 2 DE 4
                 </span>
                 <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
                   Auditoria de Atividades & Metas Diretas
@@ -926,7 +923,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
               <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
-                    PASSO 3 DE 4: AVALIAÇÃO DOCUMENTAL UNIFICADA
+                    PASSO 3 DE 4
                   </span>
                   <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
                     Auditoria de Formatação (4 Critérios) e Conteúdo (5 Critérios)
@@ -1455,7 +1452,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
               <div className="bg-[#151e33] text-white p-6 border-b-4 border-[#ff6ef6] rounded-2xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
                 <div>
                   <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
-                    PASSO 4 DE 4: CONSOLIDAÇÃO & EXPORTAÇÃO
+                    PASSO 4 DE 4
                   </span>
                   <h3 className="text-2xl font-black uppercase tracking-tight mt-0.5">
                     Relatório
@@ -1513,7 +1510,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
                     Tabela Oficial Consolidada — {selectedDept} ({deptObjectives.length} Objetivos)
                   </h4>
                   <span className="text-xs text-slate-500 font-bold uppercase">
-                    Estrutura de 22 Colunas &bull; YME Official Standard
+                    Estrutura de 22 Colunas
                   </span>
                 </div>
 

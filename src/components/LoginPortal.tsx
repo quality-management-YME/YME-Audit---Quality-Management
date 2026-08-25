@@ -74,16 +74,12 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ quadrimestres, onLogin
           />
           <div>
             <span className="text-xs uppercase tracking-widest font-black text-[#ff6ef6] block">
-              Audit & Quality Management
+              AUDIT APP
             </span>
             <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
               Young Minho Enterprise &bull; Portal de Autenticação
             </span>
           </div>
-        </div>
-        <div className="hidden sm:flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[#ff6ef6] bg-[#0b1220] border border-[#ff6ef6]/30 px-3 py-1.5 rounded">
-          <Sparkles className="w-3.5 h-3.5" />
-          Acesso Seguro &bull; Servidor YME
         </div>
       </div>
 
@@ -106,7 +102,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ quadrimestres, onLogin
             Portal de Acesso YME
           </h2>
           <p className="text-xs text-slate-400">
-            Seleciona o teu perfil, departamento e introduz as credenciais de acesso.
+            Seleciona o teu perfil, departamento/taskgroup e introduz as credenciais de acesso.
           </p>
         </div>
 
@@ -163,7 +159,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ quadrimestres, onLogin
           {role !== 'Editor' && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-widest text-slate-300 mb-2">
-                2. Seleciona o Departamento
+                2. Seleciona o Departamento/Taskgroup
               </label>
               <div className="relative">
                 <select
@@ -271,7 +267,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ quadrimestres, onLogin
 
       {/* Bottom Footer */}
       <footer className="max-w-7xl mx-auto w-full text-center text-xs text-slate-400 font-medium py-2">
-        &copy; 2026 Young Minho Enterprise &bull; Qualidade, Rigor e Excelência Operacional.
+        &copy; 2026 Young Minho Enterprise
       </footer>
     </div>
   );
