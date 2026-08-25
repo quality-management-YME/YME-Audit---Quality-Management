@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-08-25T18:06:54.073Z",
+  "updatedAt": "2026-08-25T18:10:34.320Z",
   "quadrimestres": [
     {
       "period": "Q1",
@@ -15,7 +15,7 @@
       "period": "Q3",
       "label": "3.º Quadrimestre",
       "locked": false,
-      "submissionsLocked": false
+      "submissionsLocked": true
     },
     {
       "period": "Final",
@@ -1907,12 +1907,12 @@
       "q2Achieved": 0,
       "q2Percentage": 0,
       "q2Status": 0,
-      "q3Achieved": 0.88,
-      "q3Percentage": 88,
-      "q3Status": 0.88,
+      "q3Achieved": 0,
+      "q3Percentage": 0,
+      "q3Status": 0,
       "finalAchieved": 0,
-      "finalPercentage": 88,
-      "finalStatus": 0.88,
+      "finalPercentage": 0,
+      "finalStatus": 0,
       "responsavel": "QualityR + Sales",
       "primaryDepartment": "Quality Management",
       "sharedDepartments": [
@@ -1920,39 +1920,26 @@
       ],
       "submissions": {
         "Q3": {
-          "id": "SUB_1787681156322_A.2.1.1.3.",
+          "id": "SUB_1787681434298_A.2.1.1.3.",
           "objectiveId": "A.2.1.1.3.",
           "period": "Q3",
           "department": "Quality Management",
-          "evidenceLink": "https://drive.google.com/drive/folders/test-orcamento-evidence",
-          "notes": "Documento revisto e validado pela equipa QM",
-          "submittedAt": "2026-08-25T18:06:52.245Z",
+          "evidenceLink": "https://docs.google.com/test-evidence-link",
+          "notes": "Evidência submetida com sucesso no teste end-to-end",
+          "submittedAt": "2026-08-25T18:10:34.298Z",
           "submittedBy": "Auditado",
-          "incrementAchieved": 1,
           "submissionType": "Documento Elegível",
           "formattingEvaluation": {
-            "criteria": {
-              "capa_folha_rosto": "Conforme",
-              "indice_sumario": "Conforme",
-              "espacamento_quebras": "Conforme",
-              "estrutura_navegacao": "Cumprimento Parcial"
-            },
-            "partialPercentages": {
-              "estrutura_navegacao": 60
-            },
-            "comments": {
-              "estrutura_navegacao": "Melhorar abas secundárias"
-            },
-            "score": 88,
-            "evaluatedAt": "2026-08-25T18:06:51.514Z",
-            "evaluator": "Auditor QM",
-            "isLocked": true
+            "isLocked": true,
+            "score": 0,
+            "subScores": {}
           },
-          "isSampledForContent": false,
-          "finalDocumentScore": 88
+          "finalDocumentScore": 0,
+          "status": "Não Conforme",
+          "isLocked": true
         }
       },
-      "status": "Reta Final",
+      "status": "Por Começar",
       "esforço": 5,
       "impacto": 5,
       "matrixCategory": "Prioritário"
@@ -20273,25 +20260,20 @@
       "tipoAtividade": "Documento",
       "primaryDepartment": "Quality Management",
       "responsavel": "QualityR",
-      "q1Achieved": 1,
+      "q1Achieved": 0,
       "q2Achieved": 0,
       "q3Achieved": 0,
       "finalAchieved": 0,
-      "submissions": {
-        "Q1": {
-          "incrementAchieved": 1,
-          "submissionType": "Documento Elegível"
-        }
-      },
-      "q1Percentage": 25,
-      "q1Status": 0.25,
-      "q2Percentage": 25,
-      "q2Status": 0.25,
-      "q3Percentage": 25,
-      "q3Status": 0.25,
-      "finalPercentage": 25,
-      "finalStatus": 0.25,
-      "status": "Em Execução",
+      "submissions": {},
+      "q1Percentage": 0,
+      "q1Status": 0,
+      "q2Percentage": 0,
+      "q2Status": 0,
+      "q3Percentage": 0,
+      "q3Status": 0,
+      "finalPercentage": 0,
+      "finalStatus": 0,
+      "status": "Por Começar",
       "objetivoCode": "TEST_ANUAL_RESTORE"
     },
     {
@@ -20302,25 +20284,20 @@
       "tipoAtividade": "Documento",
       "primaryDepartment": "Quality Management",
       "responsavel": "QualityR",
-      "q1Achieved": 1,
+      "q1Achieved": 0,
       "q2Achieved": 0,
       "q3Achieved": 0,
       "finalAchieved": 0,
-      "submissions": {
-        "Q1": {
-          "incrementAchieved": 1,
-          "submissionType": "Documento Elegível"
-        }
-      },
-      "q1Percentage": 100,
-      "q1Status": 1,
+      "submissions": {},
+      "q1Percentage": 0,
+      "q1Status": 0,
       "q2Percentage": 0,
       "q2Status": 0,
       "q3Percentage": 0,
       "q3Status": 0,
-      "finalPercentage": 33,
-      "finalStatus": 0.333,
-      "status": "Em Execução",
+      "finalPercentage": 0,
+      "finalStatus": 0,
+      "status": "Por Começar",
       "objetivoCode": "TEST_QUAD_RESTORE"
     }
   ]
