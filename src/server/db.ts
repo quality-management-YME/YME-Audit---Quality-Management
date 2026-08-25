@@ -1,5 +1,5 @@
-import pg from 'pg';
-const { Pool } = pg;
+import pgPkg from 'pg';
+const Pool = (pgPkg as any)?.Pool || (pgPkg as any)?.default?.Pool || pgPkg;
 
 let pool: any = null;
 let isInitialized = false;
@@ -13,25 +13,30 @@ export function isDatabaseConfigured(): boolean {
 }
 
 /**
- * Gets or initializes the PostgreSQL connection pool
+ * Gets or initializes the PostgreSQL connection pool safely
  */
 export function getDbPool(): any {
   if (!isDatabaseConfigured()) {
     return null;
   }
 
-  if (!pool) {
-    const connectionString = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || '').trim();
+  if (!pool && Pool) {
+    try {
+      const connectionString = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || '').trim();
 
-    pool = new Pool({
-      connectionString,
-      ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
-        ? false
-        : { rejectUnauthorized: false },
-      max: 10,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000
-    });
+      pool = new Pool({
+        connectionString,
+        ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
+          ? false
+          : { rejectUnauthorized: false },
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 5000
+      });
+    } catch (err) {
+      console.error('[Database] Failed to instantiate pool:', err);
+      return null;
+    }
   }
 
   return pool;

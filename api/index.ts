@@ -1,6 +1,6 @@
-import { handleApiRequest } from '../src/server/apiRouter';
-import { initDataStore, syncDataStoreWithDb } from '../src/server/dataStore';
-import { isDatabaseConfigured } from '../src/server/db';
+import { handleApiRequest } from '../src/server/apiRouter.ts';
+import { initDataStore, syncDataStoreWithDb } from '../src/server/dataStore.ts';
+import { isDatabaseConfigured } from '../src/server/db.ts';
 
 let isInitialized = false;
 

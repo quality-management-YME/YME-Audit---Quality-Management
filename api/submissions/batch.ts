@@ -1,4 +1,4 @@
-import handler from '../index';
+import handler from '../index.ts';
 
 export default async function (req: any, res: any) {
   req.url = '/api/submissions/batch';
