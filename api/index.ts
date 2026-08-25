@@ -22,8 +22,9 @@ export default async function handler(req: any, res: any) {
     isInitialized = true;
   }
 
-  // Sync DB state if configured (fail-safe)
-  if (isDatabaseConfigured()) {
+  // Fast-path: Authentication endpoints never need to wait for DB sync
+  const isAuthRoute = (req.url || '').includes('/auth/') || (req.url || '').includes('__path=auth');
+  if (!isAuthRoute && isDatabaseConfigured()) {
     try {
       await syncDataStoreWithDb();
     } catch (dbErr) {

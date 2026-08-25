@@ -5,6 +5,26 @@ let pool: any = null;
 let isInitialized = false;
 
 /**
+ * Helper to enforce strict maximum execution time for database calls
+ */
+export async function withTimeout<T>(promise: Promise<T>, ms = 2500, fallback: T): Promise<T> {
+  let timeoutHandle: any;
+  const timeoutPromise = new Promise<T>((resolve) => {
+    timeoutHandle = setTimeout(() => {
+      resolve(fallback);
+    }, ms);
+  });
+
+  return Promise.race([
+    promise.then((res) => {
+      clearTimeout(timeoutHandle);
+      return res;
+    }),
+    timeoutPromise
+  ]);
+}
+
+/**
  * Checks if a PostgreSQL database URL is configured in environment
  */
 export function isDatabaseConfigured(): boolean {
@@ -13,7 +33,7 @@ export function isDatabaseConfigured(): boolean {
 }
 
 /**
- * Gets or initializes the PostgreSQL connection pool safely
+ * Gets or initializes the PostgreSQL connection pool safely with tight serverless timeouts
  */
 export function getDbPool(): any {
   if (!isDatabaseConfigured()) {
@@ -29,9 +49,9 @@ export function getDbPool(): any {
         ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
           ? false
           : { rejectUnauthorized: false },
-        max: 5,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 5000
+        max: 3,
+        idleTimeoutMillis: 15000,
+        connectionTimeoutMillis: 2500
       });
       pool.on('error', (err: any) => {
         console.error('[Database Pool Error (Handled)]:', err?.message || String(err));
@@ -86,30 +106,36 @@ export async function initDbSchema(): Promise<boolean> {
 }
 
 /**
- * Loads a JSON state document from PostgreSQL
+ * Loads a JSON state document from PostgreSQL with strict timeout
  */
 export async function loadStateFromDb(key = 'main_store'): Promise<{ data: any; version: number } | null> {
   const p = getDbPool();
   if (!p) return null;
 
-  try {
-    await initDbSchema();
-    const res = await p.query('SELECT data, version FROM yme_data_store WHERE key = $1', [key]);
-    if (res.rows.length === 0) {
-      return null;
-    }
-    return {
-      data: res.rows[0].data,
-      version: res.rows[0].version
-    };
-  } catch (err) {
-    console.error(`[Database] Error loading state for key "${key}":`, err);
-    return null;
-  }
+  return withTimeout(
+    (async () => {
+      try {
+        await initDbSchema();
+        const res = await p.query('SELECT data, version FROM yme_data_store WHERE key = $1', [key]);
+        if (res.rows.length === 0) {
+          return null;
+        }
+        return {
+          data: res.rows[0].data,
+          version: res.rows[0].version
+        };
+      } catch (err) {
+        console.error(`[Database] Error loading state for key "${key}":`, err);
+        return null;
+      }
+    })(),
+    2500,
+    null
+  );
 }
 
 /**
- * Saves a JSON state document to PostgreSQL with optimistic locking to prevent lost updates
+ * Saves a JSON state document to PostgreSQL with optimistic locking and strict timeout
  */
 export async function saveStateToDb(
   key = 'main_store',
@@ -119,41 +145,47 @@ export async function saveStateToDb(
   const p = getDbPool();
   if (!p) return { success: false, newVersion: 0 };
 
-  try {
-    await initDbSchema();
-    const client = await p.connect();
-    try {
-      if (expectedVersion !== undefined && expectedVersion > 0) {
-        // Optimistic locking update
-        const updateRes = await client.query(
-          `UPDATE yme_data_store
-           SET data = $1, version = version + 1, updated_at = CURRENT_TIMESTAMP
-           WHERE key = $2 AND version = $3
-           RETURNING version;`,
-          [JSON.stringify(data), key, expectedVersion]
-        );
+  return withTimeout(
+    (async () => {
+      try {
+        await initDbSchema();
+        const client = await p.connect();
+        try {
+          if (expectedVersion !== undefined && expectedVersion > 0) {
+            // Optimistic locking update
+            const updateRes = await client.query(
+              `UPDATE yme_data_store
+               SET data = $1, version = version + 1, updated_at = CURRENT_TIMESTAMP
+               WHERE key = $2 AND version = $3
+               RETURNING version;`,
+              [JSON.stringify(data), key, expectedVersion]
+            );
 
-        if (updateRes.rows.length > 0) {
-          return { success: true, newVersion: updateRes.rows[0].version };
+            if (updateRes.rows.length > 0) {
+              return { success: true, newVersion: updateRes.rows[0].version };
+            }
+          }
+
+          // Upsert fallback
+          const upsertRes = await client.query(
+            `INSERT INTO yme_data_store (key, data, version, updated_at)
+             VALUES ($1, $2, 1, CURRENT_TIMESTAMP)
+             ON CONFLICT (key)
+             DO UPDATE SET data = $2, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
+             RETURNING version;`,
+            [key, JSON.stringify(data)]
+          );
+
+          return { success: true, newVersion: upsertRes.rows[0].version };
+        } finally {
+          client.release();
         }
+      } catch (err) {
+        console.error(`[Database] Error saving state for key "${key}":`, err);
+        return { success: false, newVersion: 0 };
       }
-
-      // Upsert fallback
-      const upsertRes = await client.query(
-        `INSERT INTO yme_data_store (key, data, version, updated_at)
-         VALUES ($1, $2, 1, CURRENT_TIMESTAMP)
-         ON CONFLICT (key)
-         DO UPDATE SET data = $2, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
-         RETURNING version;`,
-        [key, JSON.stringify(data)]
-      );
-
-      return { success: true, newVersion: upsertRes.rows[0].version };
-    } finally {
-      client.release();
-    }
-  } catch (err) {
-    console.error(`[Database] Error saving state for key "${key}":`, err);
-    return { success: false, newVersion: 0 };
-  }
+    })(),
+    2500,
+    { success: false, newVersion: 0 }
+  );
 }

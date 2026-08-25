@@ -131,7 +131,6 @@ export function initDataStore() {
         inMemoryQuadrimestres = parsed.quadrimestres || INITIAL_QUADRIMESTRES;
         inMemoryConcludedAudits = parsed.concludedAudits || {};
         inMemoryInterdepartmentalImpacts = parsed.interdepartmentalImpacts || {};
-        persistToDisk();
         console.log(`[DataStore] Loaded & normalized ${inMemoryObjectives.length} objectives from ${DATA_FILE}`);
         return;
       }
@@ -145,7 +144,6 @@ export function initDataStore() {
   inMemoryQuadrimestres = JSON.parse(JSON.stringify(INITIAL_QUADRIMESTRES));
   inMemoryConcludedAudits = {};
   inMemoryInterdepartmentalImpacts = {};
-  persistToDisk();
 }
 
 /**
