@@ -201,12 +201,19 @@ export default function App() {
         headers: getAuthHeaders(),
         body: JSON.stringify({ mode })
       });
-      if (res.ok) {
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text || `HTTP ${res.status}` };
+      }
+
+      if (res.ok && data.success) {
         await loadObjectives();
         setShowFullResetModal(false);
       } else {
-        const errData = await res.json();
-        alert(`Erro: ${errData.error}`);
+        alert(`Erro ao restaurar: ${data.error || 'Falha na operação'}`);
       }
     } catch (err: any) {
       alert(`Falha ao restaurar dados: ${err.message || String(err)}`);
@@ -227,11 +234,18 @@ export default function App() {
       headers: getAuthHeaders(),
       body: JSON.stringify({ department: dept, period })
     });
-    if (res.ok) {
+    const text = await res.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text || `HTTP ${res.status}` };
+    }
+
+    if (res.ok && data.success) {
       await loadObjectives();
     } else {
-      const errData = await res.json();
-      throw new Error(errData.error);
+      throw new Error(data.error || 'Erro ao restaurar auditoria');
     }
   };
 
@@ -269,16 +283,27 @@ export default function App() {
         headers: getAuthHeaders(),
         body: JSON.stringify({ submissions: submissionsList })
       });
-      if (res.ok) {
-        const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text || `HTTP ${res.status}` };
+      }
+
+      if (res.ok && data.success) {
         if (Array.isArray(data.objectives)) {
           setObjectives(data.objectives);
         } else {
           await loadObjectives();
         }
+      } else {
+        alert(`Erro ao submeter evidências: ${data.error || 'Falha na submissão'}`);
+        throw new Error(data.error || 'Falha na submissão');
       }
     } catch (err) {
       console.error('Error submitting batch evidence:', err);
+      throw err;
     }
   };
 

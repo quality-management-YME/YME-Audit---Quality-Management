@@ -33,6 +33,9 @@ export function getDbPool(): any {
         idleTimeoutMillis: 30000,
         connectionTimeoutMillis: 5000
       });
+      pool.on('error', (err: any) => {
+        console.error('[Database Pool Error (Handled)]:', err?.message || String(err));
+      });
     } catch (err) {
       console.error('[Database] Failed to instantiate pool:', err);
       return null;

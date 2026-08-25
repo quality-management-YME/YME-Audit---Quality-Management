@@ -1,22 +1,22 @@
-import {
+import type {
   SMARTObjective,
   EvidenceSubmission,
   RatingOption,
   DepartmentMetrics,
   DepartmentName,
   AuditPeriod
-} from '../types';
+} from '../types.ts';
 import {
   calculateFormattingScore,
   calculateContentScore,
   calculateFinalDocumentScore
-} from '../data/formatRules';
+} from '../data/formatRules.ts';
 import {
   evaluateObjectiveTimeline,
   getPeriodExpectedTargetByPeriodicity,
   normalizeStateToDecimal,
   formatStateDisplay
-} from './auditEvaluationEngine';
+} from './auditEvaluationEngine.ts';
 
 export {
   calculateFormattingScore,

@@ -1,4 +1,4 @@
-import { SMARTObjective, AuditPeriod, DepartmentName } from '../types';
+import type { SMARTObjective, AuditPeriod, DepartmentName } from '../types.ts';
 
 export interface AuditTimelineResult {
   q1Achieved: number;

@@ -1,4 +1,4 @@
-import { SMARTObjective, DepartmentName } from '../types';
+import type { SMARTObjective, DepartmentName } from '../types.ts';
 
 export const INITIAL_SMART_OBJECTIVES: SMARTObjective[] = [
   {

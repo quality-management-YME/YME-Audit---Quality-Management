@@ -1,6 +1,6 @@
-import handler from './index.ts';
+import { executeServerlessApi } from './_serverlessHelper.ts';
 
-export default async function (req: any, res: any) {
-  req.url = '/api/objectives' + (req.url?.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
-  return handler(req, res);
+export default async function handler(req: any, res: any) {
+  const url = '/api/objectives' + (req.url?.includes('?') ? req.url.slice(req.url.indexOf('?')) : '');
+  return executeServerlessApi(req, res, url);
 }

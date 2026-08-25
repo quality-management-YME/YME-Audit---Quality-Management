@@ -1,4 +1,4 @@
-import { FormattingMainCriterion, ContentMainCriterion, RatingOption } from '../types';
+import type { FormattingMainCriterion, ContentMainCriterion, RatingOption } from '../types.ts';
 
 /**
  * 4 Critérios Principais Oficiais de Formatação YME

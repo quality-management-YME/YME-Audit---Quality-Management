@@ -163,7 +163,13 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
         })
       });
 
-      const data = await res.json();
+      const text = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = { error: text || `HTTP ${res.status}` };
+      }
 
       if (data.success && data.docId) {
         setGeneratedDocId(data.docId);
@@ -183,7 +189,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
         setDriveStatusMessage('A abrir cópia oficial do template no Google Docs.');
         return null;
       } else {
-        setDriveStatusMessage(data.message || 'Erro ao duplicar o documento.');
+        setDriveStatusMessage(data.message || data.error || 'Erro ao duplicar o documento.');
         return null;
       }
     } catch (err: any) {

@@ -1,13 +1,13 @@
-import { SMARTObjective, DepartmentName, AuditPeriod } from '../types';
+import type { SMARTObjective, DepartmentName, AuditPeriod } from '../types.ts';
 import {
   generateGoogleDocsReport,
   synthesizeAspectsToHighlight,
   synthesizeStrategies,
   getPeriodDateLabel
-} from '../utils/googleDocsReportGenerator';
-import { computeDepartmentMetrics } from '../utils/auditCalculations';
-import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
-import { getInterdepartmentalImpact } from './dataStore';
+} from '../utils/googleDocsReportGenerator.ts';
+import { computeDepartmentMetrics } from '../utils/auditCalculations.ts';
+import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine.ts';
+import { getInterdepartmentalImpact } from './dataStore.ts';
 import crypto from 'crypto';
 
 export interface GoogleDocGenerationResult {

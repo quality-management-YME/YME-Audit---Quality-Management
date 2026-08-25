@@ -1,7 +1,7 @@
-import { SMARTObjective, DepartmentName, AuditPeriod } from '../types';
-import { computeDepartmentMetrics } from './auditCalculations';
-import { evaluateObjectiveTimeline } from './auditEvaluationEngine';
-import { FORMATTING_MAIN_CRITERIA, CONTENT_MAIN_CRITERIA } from '../data/formatRules';
+import type { SMARTObjective, DepartmentName, AuditPeriod } from '../types.ts';
+import { computeDepartmentMetrics } from './auditCalculations.ts';
+import { evaluateObjectiveTimeline } from './auditEvaluationEngine.ts';
+import { FORMATTING_MAIN_CRITERIA, CONTENT_MAIN_CRITERIA } from '../data/formatRules.ts';
 
 export interface GeneratedReportData {
   department: DepartmentName;

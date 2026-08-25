@@ -1,3 +1,5 @@
-import handler from './index.ts';
+import { executeServerlessApi } from './_serverlessHelper.ts';
 
-export default handler;
+export default async function handler(req: any, res: any) {
+  return executeServerlessApi(req, res);
+}

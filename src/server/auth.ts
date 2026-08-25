@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { UserRole, DepartmentName, AuditPeriod, UserSession } from '../types';
+import type { UserRole, DepartmentName, AuditPeriod, UserSession } from '../types.ts';
 
 const SERVER_SALT = process.env.AUTH_SECRET || 'yme_audit_secret_salt_2026_secure';
 

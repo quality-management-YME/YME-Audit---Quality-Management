@@ -1,11 +1,11 @@
-import { Request, Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   validateCredentials,
   createSession,
   verifySession,
   revokeSession,
   checkPermission
-} from './auth';
+} from './auth.ts';
 import {
   getObjectives,
   getQuadrimestres,
@@ -28,9 +28,9 @@ import {
   setInterdepartmentalImpact,
   isPeriodSubmissionsLocked,
   setPeriodSubmissionsLock
-} from './dataStore';
-import { evaluateDocumentCompliance } from './gemini';
-import { duplicateAndPopulateGoogleDoc, isGoogleDriveConfigured, fetchGoogleDocPdfBuffer } from './googleDocsService';
+} from './dataStore.ts';
+import { evaluateDocumentCompliance } from './gemini.ts';
+import { duplicateAndPopulateGoogleDoc, isGoogleDriveConfigured, fetchGoogleDocPdfBuffer } from './googleDocsService.ts';
 
 /**
  * Parses JSON body from raw request if needed (Supports Vercel serverless pre-parsed body, strings, and streams)

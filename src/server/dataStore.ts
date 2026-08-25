@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
-import { SMARTObjective, QuadrimestreControl, AuditPeriod, DepartmentName, FormattingEvaluation, ContentEvaluation, SubmissionType, DepartmentAuditStatus } from '../types';
-import { initialObjectives, INITIAL_QUADRIMESTRES } from '../data/initialData';
-import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
-import { isDatabaseConfigured, loadStateFromDb, saveStateToDb } from './db';
+import type { SMARTObjective, QuadrimestreControl, AuditPeriod, DepartmentName, FormattingEvaluation, ContentEvaluation, SubmissionType, DepartmentAuditStatus } from '../types.ts';
+import { initialObjectives, INITIAL_QUADRIMESTRES } from '../data/initialData.ts';
+import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine.ts';
+import { isDatabaseConfigured, loadStateFromDb, saveStateToDb } from './db.ts';
 
 const DATA_FILE = path.join(process.cwd(), 'data_store_persistence.json');
 
@@ -580,10 +580,14 @@ export function evaluateAuditDocument(
     submittedBy: 'Auditor QM'
   };
 
-  const calculatedFinalScore = typeof finalScore === 'number' ? finalScore : formattingEval.score;
+  const calculatedFinalScore = typeof finalScore === 'number' ? finalScore : (formattingEval?.score ?? 0);
 
   // Clear any conflicting activity increment so document quality score takes exclusive effect
   delete currentSub.incrementAchieved;
+
+  const safeFormatting = formattingEval
+    ? { ...formattingEval, isLocked: true }
+    : { isLocked: true, score: calculatedFinalScore, subScores: {} as any };
 
   obj.tipoAtividade = 'Documento';
   obj.submissions = {
@@ -591,7 +595,7 @@ export function evaluateAuditDocument(
     [period]: {
       ...currentSub,
       submissionType: 'Documento Elegível',
-      formattingEvaluation: { ...formattingEval, isLocked: true },
+      formattingEvaluation: safeFormatting,
       contentEvaluation: contentEval ? { ...contentEval, isLocked: true } : undefined,
       isSampledForContent: isSampled,
       finalDocumentScore: calculatedFinalScore,
