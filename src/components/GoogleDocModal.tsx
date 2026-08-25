@@ -204,12 +204,14 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
   // Download official PDF
   const handleDownloadPdf = async () => {
     await persistCurrentImpact();
+    const token = getStoredToken();
+    const authQuery = token ? `&token=${encodeURIComponent(token)}` : '';
     if (generatedDocId) {
-      window.open(`/api/reports/pdf-stream?docId=${generatedDocId}&download=true`, '_blank');
+      window.open(`/api/reports/pdf-stream?docId=${generatedDocId}&download=true${authQuery}`, '_blank');
     } else {
       const docId = await handleGenerateNativeGoogleDoc(false);
       if (docId) {
-        window.open(`/api/reports/pdf-stream?docId=${docId}&download=true`, '_blank');
+        window.open(`/api/reports/pdf-stream?docId=${docId}&download=true${authQuery}`, '_blank');
       }
     }
   };
@@ -376,7 +378,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
             generatedDocId ? (
               <div className="w-full h-full flex-1 rounded-xl overflow-hidden shadow-md border border-slate-300 bg-slate-900 relative">
                 <iframe
-                  src={`/api/reports/pdf-stream?docId=${generatedDocId}#toolbar=1&navpanes=1`}
+                  src={`/api/reports/pdf-stream?docId=${generatedDocId}${getStoredToken() ? `&token=${encodeURIComponent(getStoredToken() || '')}` : ''}#toolbar=1&navpanes=1`}
                   className="w-full h-full border-0"
                   title="Pré-visualização Oficial em PDF"
                 />

@@ -22694,7 +22694,17 @@ async function handleApiRequest(req, res) {
   if (!url.startsWith("/api/") && url !== "/api") {
     return false;
   }
-  const authHeader = req.headers?.authorization || req.headers?.Authorization;
+  let authHeader = req.headers?.authorization || req.headers?.Authorization;
+  if (!authHeader && req.url) {
+    try {
+      const parsed = new URL(req.url, "http://localhost");
+      const queryToken = parsed.searchParams.get("token") || parsed.searchParams.get("auth");
+      if (queryToken) {
+        authHeader = queryToken.startsWith("Bearer ") ? queryToken : `Bearer ${queryToken}`;
+      }
+    } catch {
+    }
+  }
   const session = verifySession(authHeader);
   const sendJson = (statusCode, data) => {
     res.statusCode = statusCode;

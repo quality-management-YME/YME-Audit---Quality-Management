@@ -140,7 +140,16 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     return false; // Not an API request
   }
 
-  const authHeader = req.headers?.authorization || req.headers?.Authorization;
+  let authHeader = req.headers?.authorization || req.headers?.Authorization;
+  if (!authHeader && req.url) {
+    try {
+      const parsed = new URL(req.url, 'http://localhost');
+      const queryToken = parsed.searchParams.get('token') || parsed.searchParams.get('auth');
+      if (queryToken) {
+        authHeader = queryToken.startsWith('Bearer ') ? queryToken : `Bearer ${queryToken}`;
+      }
+    } catch {}
+  }
   const session = verifySession(authHeader);
 
   const sendJson = (statusCode: number, data: any) => {
