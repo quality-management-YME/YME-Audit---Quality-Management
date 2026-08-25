@@ -1,0 +1,1639 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  SMARTObjective,
+  AuditPeriod,
+  DepartmentName,
+  SubmissionType,
+  RatingOption,
+  FormattingEvaluation,
+  ContentEvaluation,
+  QuadrimestreControl
+} from '../types';
+import {
+  FORMATTING_MAIN_CRITERIA,
+  CONTENT_MAIN_CRITERIA,
+  calculateFormattingScore,
+  calculateContentScore,
+  calculateFinalDocumentScore
+} from '../data/formatRules';
+import {
+  computeDepartmentMetrics,
+  getPeriodExpectedTarget
+} from '../utils/auditCalculations';
+import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
+import {
+  ShieldCheck,
+  FileCheck,
+  CheckCircle2,
+  ArrowRight,
+  ArrowLeft,
+  ExternalLink,
+  ChevronDown,
+  ChevronUp,
+  FileSpreadsheet,
+  Printer,
+  Building2,
+  Shuffle,
+  AlertCircle,
+  MessageSquare,
+  Sparkles,
+  Info,
+  Check,
+  Lock,
+  Unlock,
+  Pencil,
+  Percent,
+  FileText
+} from 'lucide-react';
+import { exportPeriodObjectivesToExcel } from '../utils/excelExporter';
+import { GoogleDocModal } from './GoogleDocModal';
+
+interface AuditorViewProps {
+  objectives: SMARTObjective[];
+  selectedDept: DepartmentName;
+  selectedPeriod: AuditPeriod;
+  quadrimestres?: QuadrimestreControl[];
+  onToggleSubmissionsLock?: (period: AuditPeriod, locked: boolean) => void;
+  isAuditConcluded?: boolean;
+  onUpdateSubmissionType: (objId: string, period: AuditPeriod, type: SubmissionType) => void;
+  onUpdateActivityMetric: (objId: string, period: AuditPeriod, increment: number) => void;
+  onUnlockAudit?: (objId: string, period: AuditPeriod) => void;
+  onSaveUnifiedAudit?: (
+    objId: string,
+    period: AuditPeriod,
+    formatEval: FormattingEvaluation,
+    contentEval: ContentEvaluation,
+    isSampled: boolean
+  ) => void;
+  onSaveFormattingAudit: (objId: string, period: AuditPeriod, evalData: FormattingEvaluation) => void;
+  onSaveContentAudit: (objId: string, period: AuditPeriod, evalData: ContentEvaluation, isSampled: boolean) => void;
+  onSampleRandom25: () => void;
+  onConcludeAudit: (dept: DepartmentName, period: AuditPeriod) => void;
+  onReopenAudit?: (dept: DepartmentName, period: AuditPeriod) => void;
+}
+
+export const AuditorView: React.FC<AuditorViewProps> = ({
+  objectives,
+  selectedDept,
+  selectedPeriod,
+  quadrimestres,
+  onToggleSubmissionsLock,
+  isAuditConcluded = false,
+  onUpdateSubmissionType,
+  onUpdateActivityMetric,
+  onUnlockAudit,
+  onSaveUnifiedAudit,
+  onSaveFormattingAudit,
+  onSaveContentAudit,
+  onSampleRandom25,
+  onConcludeAudit,
+  onReopenAudit
+}) => {
+  // Current active step in Auditor flow (1 to 4)
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [savedDocToast, setSavedDocToast] = useState<string | null>(null);
+  const [isGoogleDocModalOpen, setIsGoogleDocModalOpen] = useState<boolean>(false);
+
+  // Local editing & lock state
+  const [unlockedActivities, setUnlockedActivities] = useState<Record<string, boolean>>({});
+  const [activityValues, setActivityValues] = useState<Record<string, number>>({});
+  const [unlockedDocs, setUnlockedDocs] = useState<Record<string, boolean>>({});
+
+  // Expanded accordion sections for criteria details
+  const [expandedDetails, setExpandedDetails] = useState<Record<string, boolean>>({});
+
+  const toggleDetails = (critId: string) => {
+    setExpandedDetails((prev) => ({ ...prev, [critId]: !prev[critId] }));
+  };
+
+  // Filter department objectives strictly belonging to the responsible department (memoized)
+  const deptObjectives = useMemo(() => {
+    return objectives.filter((obj) => obj.primaryDepartment === selectedDept);
+  }, [objectives, selectedDept]);
+
+  const isSubmissionsLocked = Boolean(
+    quadrimestres?.find((q) => q.period === selectedPeriod)?.submissionsLocked ||
+    quadrimestres?.find((q) => q.period === selectedPeriod)?.locked
+  );
+
+  // Submitted objectives ONLY (must have valid non-empty evidence link) (memoized)
+  const submittedObjectives = useMemo(() => {
+    return deptObjectives.filter((obj) => {
+      const link = obj.submissions?.[selectedPeriod]?.evidenceLink;
+      return typeof link === 'string' && link.trim() !== '';
+    });
+  }, [deptObjectives, selectedPeriod]);
+
+  // Active objectives in Step 3 for unified audit ("Documento Elegível")
+  const eligibleDocObjectives = useMemo(() => {
+    return submittedObjectives.filter(
+      (obj) => obj.submissions?.[selectedPeriod]?.submissionType === 'Documento Elegível'
+    );
+  }, [submittedObjectives, selectedPeriod]);
+
+  // Automatic initial 25% sampling if not already sampled
+  const samplingAttemptedRef = useRef(false);
+  useEffect(() => {
+    if (eligibleDocObjectives.length > 0) {
+      const hasAnySampled = eligibleDocObjectives.some(
+        (o) => o.submissions?.[selectedPeriod]?.isSampledForContent
+      );
+      if (!hasAnySampled && !samplingAttemptedRef.current) {
+        samplingAttemptedRef.current = true;
+        onSampleRandom25();
+      }
+    }
+  }, [eligibleDocObjectives.length, selectedPeriod, onSampleRandom25]);
+
+  const [activeDocId, setActiveDocId] = useState<string>('');
+
+  // Keep activeDocId strictly aligned with eligibleDocObjectives (never select an activity)
+  useEffect(() => {
+    if (eligibleDocObjectives.length > 0) {
+      if (!activeDocId || !eligibleDocObjectives.some((o) => o.id === activeDocId)) {
+        setActiveDocId(eligibleDocObjectives[0].id);
+      }
+    } else {
+      setActiveDocId('');
+    }
+  }, [eligibleDocObjectives, activeDocId]);
+
+  // activeDocObj is strictly from eligibleDocObjectives ONLY
+  const activeDocObj = useMemo(() => {
+    if (eligibleDocObjectives.length === 0) return null;
+    return eligibleDocObjectives.find((o) => o.id === activeDocId) || eligibleDocObjectives[0];
+  }, [eligibleDocObjectives, activeDocId]);
+
+  const activeSub = activeDocObj?.submissions?.[selectedPeriod];
+
+  // Check if active document is locked
+  const isDocLocked = Boolean(
+    activeSub?.finalDocumentScore !== undefined &&
+    activeSub?.isLocked !== false &&
+    !unlockedDocs[activeDocObj?.id || '']
+  );
+
+  // Formatting state for active doc (criteriaId -> { rating, comment, partialPercentage })
+  const [formattingRatings, setFormattingRatings] = useState<
+    Record<string, { rating: RatingOption; comment?: string; partialPercentage?: number; partialScore?: number }>
+  >(activeSub?.formattingEvaluation?.criteria || {});
+
+  // Content state for active doc (criteriaId -> { rating, comment, partialPercentage })
+  const [contentRatings, setContentRatings] = useState<
+    Record<string, { rating: RatingOption; comment?: string; partialPercentage?: number; partialScore?: number }>
+  >(activeSub?.contentEvaluation?.criteria || {});
+
+  // Synchronize ratings when active document, department, or period changes
+  const lastActiveKeyRef = useRef('');
+  useEffect(() => {
+    const key = `${selectedDept}_${selectedPeriod}_${activeDocId}_${activeSub?.evaluatedAt || ''}_${activeSub?.finalDocumentScore ?? ''}`;
+    if (lastActiveKeyRef.current !== key) {
+      lastActiveKeyRef.current = key;
+      if (activeSub) {
+        setFormattingRatings((activeSub.formattingEvaluation?.criteria as any) || {});
+        setContentRatings((activeSub.contentEvaluation?.criteria as any) || {});
+      } else {
+        setFormattingRatings({});
+        setContentRatings({});
+      }
+    }
+  }, [activeDocId, selectedDept, selectedPeriod, activeSub?.evaluatedAt, activeSub?.finalDocumentScore]);
+
+  // Validation: Check if formatting criteria are complete for active doc
+  const formatValidation = useMemo(() => {
+    return calculateFormattingScore(formattingRatings);
+  }, [formattingRatings]);
+
+  // Validation: Check if content criteria are complete for active doc (if sampled)
+  const isSampledForContent = activeSub?.isSampledForContent || false;
+  const contentValidation = useMemo(() => {
+    return calculateContentScore(contentRatings);
+  }, [contentRatings]);
+
+  const isDocEvaluationComplete = useMemo(() => {
+    if (!formatValidation.complete) return false;
+    if (isSampledForContent && !contentValidation.complete) return false;
+    return true;
+  }, [formatValidation.complete, isSampledForContent, contentValidation.complete]);
+
+  const currentFinalDocScore = useMemo(() => {
+    if (!isDocEvaluationComplete) return null;
+    return calculateFinalDocumentScore(
+      formatValidation.score,
+      contentValidation.score,
+      isSampledForContent
+    );
+  }, [isDocEvaluationComplete, formatValidation.score, contentValidation.score, isSampledForContent]);
+
+  // Update formatting rating
+  const handleFormatChange = (critId: string, rating: RatingOption, comment?: string, partialPct?: number) => {
+    setFormattingRatings((prev) => {
+      const current = prev[critId];
+      const effectivePartial = partialPct !== undefined 
+        ? partialPct 
+        : (current?.partialPercentage !== undefined ? current.partialPercentage : 50);
+
+      return {
+        ...prev,
+        [critId]: {
+          rating,
+          comment: comment !== undefined ? comment : (current?.comment || ''),
+          partialPercentage: rating === 'Parcial' ? effectivePartial : undefined
+        }
+      };
+    });
+  };
+
+  // Update content rating
+  const handleContentChange = (critId: string, rating: RatingOption, comment?: string, partialPct?: number) => {
+    setContentRatings((prev) => {
+      const current = prev[critId];
+      const effectivePartial = partialPct !== undefined 
+        ? partialPct 
+        : (current?.partialPercentage !== undefined ? current.partialPercentage : 50);
+
+      return {
+        ...prev,
+        [critId]: {
+          rating,
+          comment: comment !== undefined ? comment : (current?.comment || ''),
+          partialPercentage: rating === 'Parcial' ? effectivePartial : undefined
+        }
+      };
+    });
+  };
+
+  // Save unified audit for current active document
+  const handleSaveUnifiedAudit = () => {
+    if (!activeDocObj || !isDocEvaluationComplete) return;
+
+    const formatEval: FormattingEvaluation = {
+      criteria: formattingRatings,
+      score: formatValidation.score,
+      evaluatedAt: new Date().toISOString(),
+      evaluator: 'Auditor QM'
+    };
+
+    const contentEval: ContentEvaluation = {
+      criteria: contentRatings,
+      score: isSampledForContent ? contentValidation.score : 0,
+      evaluatedAt: new Date().toISOString(),
+      evaluator: 'Auditor QM'
+    };
+
+    const targetId = activeDocObj.id;
+
+    if (onSaveUnifiedAudit) {
+      onSaveUnifiedAudit(
+        targetId,
+        selectedPeriod,
+        formatEval,
+        contentEval,
+        isSampledForContent
+      );
+    } else {
+      onSaveFormattingAudit(targetId, selectedPeriod, formatEval);
+      if (isSampledForContent) {
+        onSaveContentAudit(targetId, selectedPeriod, contentEval, true);
+      }
+    }
+
+    setUnlockedDocs((prev) => ({ ...prev, [targetId]: false }));
+    setSavedDocToast(targetId);
+    setTimeout(() => {
+      setSavedDocToast((prev) => (prev === targetId ? null : prev));
+    }, 4000);
+  };
+
+  // CSV Export for Step 4
+  const handleExportCSV = () => {
+    const headers = [
+      '# Dimensão Estratégica',
+      'Dimensão Estratégica',
+      '# Pilar',
+      'Pilar',
+      '# Área-Chave',
+      'Área-Chave',
+      '# Área de Responsabilidade',
+      'Área de Responsabilidade',
+      '# Objetivos',
+      'Objetivos',
+      'Periodicidade',
+      'Tipo de Atividade',
+      'Resultado Chave',
+      'Auditoria #1 (Março)',
+      'Estado',
+      'Auditoria #2 (Junho)',
+      'Estado',
+      'Auditoria #3 (Outubro)',
+      'Estado',
+      'Auditoria Final (Dezembro)',
+      'Estado',
+      'Responsável'
+    ];
+
+    const escapeCsv = (str: any) => {
+      const val = String(str ?? '').replace(/"/g, '""');
+      return `"${val}"`;
+    };
+
+    const rows = deptObjectives.map((o) => {
+      const timeline = evaluateObjectiveTimeline(o);
+      return [
+        escapeCsv(o.dimensaoCode || 'A'),
+        escapeCsv(o.dimensaoEstrategica),
+        escapeCsv(o.pilarCode || 'A.1'),
+        escapeCsv(o.pilar),
+        escapeCsv(o.areaChaveCode || 'A.1.1'),
+        escapeCsv(o.areaChave),
+        escapeCsv(o.areaRespCode || 'A.1.1.1'),
+        escapeCsv(o.areaResponsabilidade),
+        escapeCsv(o.objetivoCode || o.id),
+        escapeCsv(o.title),
+        escapeCsv(o.periodicidade),
+        escapeCsv(o.tipoAtividade),
+        escapeCsv(o.resultadoChave),
+        escapeCsv(timeline.q1Achieved),
+        escapeCsv(timeline.q1Status),
+        escapeCsv(timeline.q2Achieved),
+        escapeCsv(timeline.q2Status),
+        escapeCsv(timeline.q3Achieved),
+        escapeCsv(timeline.q3Status),
+        escapeCsv(timeline.finalAchieved),
+        escapeCsv(timeline.finalStatus),
+        escapeCsv(o.responsavel || `${o.primaryDepartment}R`)
+      ].join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Plano_Atividades_Auditoria_${selectedDept.replace(/\s+/g, '_')}_${selectedPeriod}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const deptMetrics = computeDepartmentMetrics(objectives, selectedDept);
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 font-sans">
+      
+      {/* Top Banner */}
+      <div className="bg-[#151e33] text-white p-6 border-b-4 border-[#ff6ef6] rounded-2xl shadow-md flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+          <div className="flex items-center gap-3 mb-1">
+            <span className="bg-[#ff6ef6] text-[#0b1220] font-black text-xs uppercase tracking-widest px-2.5 py-0.5 rounded">
+              Auditor QM
+            </span>
+            <span className="text-xs text-slate-300 font-bold uppercase tracking-widest">
+              Equipa de Quality Management YME
+            </span>
+          </div>
+          <h2 className="text-2xl font-black tracking-tight text-white uppercase mt-0.5">
+            Fluxo Sequencial de Auditoria — {selectedDept} ({selectedPeriod})
+          </h2>
+          <p className="text-xs text-slate-300 mt-1 max-w-2xl">
+            A auditoria interna é executada sequencialmente em 4 passos: Pré-Triagem, Atividades/Metas, Avaliação Unificada de Documentos e Dashboard Final.
+          </p>
+        </div>
+      </div>
+
+      {/* Audit Concluded Top Protection Banner */}
+      {isAuditConcluded && (
+        <div className="bg-emerald-950 text-white p-4 rounded-xl border-2 border-emerald-500 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4 animate-fadeIn">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold shrink-0 border border-emerald-500/30">
+              <Lock className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black uppercase tracking-widest text-emerald-400">Auditoria Concluída e Trancada</span>
+                <span className="bg-emerald-900 text-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded">Modo Protegido</span>
+              </div>
+              <p className="text-xs text-slate-300 mt-0.5">
+                A auditoria de <strong>{selectedDept}</strong> ({selectedPeriod}) está trancada para evitar edições acidentais. Podes navegar pelas etapas, consultar notas e gerar o relatório oficial.
+              </p>
+            </div>
+          </div>
+          {onReopenAudit && (
+            <button
+              type="button"
+              onClick={() => onReopenAudit(selectedDept, selectedPeriod)}
+              className="px-4 py-2.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 cursor-pointer shadow-md transition-all shrink-0"
+            >
+              <Pencil className="w-4 h-4 text-slate-950" />
+              <span>Reabrir Auditoria para Edição</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Sequential 4-Step Navigation Bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {[
+          { num: 1, title: '1. Pré-Triagem', desc: 'Documento vs Atividade' },
+          { num: 2, title: '2. Atividades & Metas', desc: 'Cálculo de Incremento' },
+          { num: 3, title: '3. Documentos Elegíveis', desc: 'Formatação + Conteúdo' },
+          { num: 4, title: '4. Dashboard & Relatório', desc: 'Resultados & Exportação' }
+        ].map((s) => (
+          <button
+            key={s.num}
+            type="button"
+            onClick={() => setStep(s.num as any)}
+            className={`p-4 border rounded-xl text-left transition-all focus:outline-none focus:ring-2 focus:ring-[#ff6ef6]/40 cursor-pointer ${
+              step === s.num
+                ? 'bg-[#151e33] text-white border-l-4 border-l-[#ff6ef6] border-[#151e33] shadow-md'
+                : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400'
+            }`}
+          >
+            <span className={`text-xs font-bold uppercase tracking-widest block ${step === s.num ? 'text-[#ff6ef6]' : 'text-slate-400'}`}>
+              PASSO {s.num}
+            </span>
+            <h3 className="font-bold text-xs uppercase tracking-tight mt-0.5">
+              {s.title}
+            </h3>
+            <p className={`text-xs ${step === s.num ? 'text-slate-300' : 'text-slate-500'}`}>
+              {s.desc}
+            </p>
+          </button>
+        ))}
+      </div>
+
+      {/* Empty Callout */}
+      {submittedObjectives.length === 0 ? (
+        <div className="bg-white p-8 border border-slate-200 rounded-2xl text-center space-y-5 shadow-sm">
+          <Building2 className="w-12 h-12 text-[#ff6ef6] mx-auto" />
+          <div className="space-y-1">
+            <h3 className="text-lg font-black text-[#151e33] uppercase">
+              Nenhuma Submissão Registada para {selectedDept} ({selectedPeriod})
+            </h3>
+            <p className="text-xs text-slate-500 max-w-lg mx-auto">
+              O auditado ainda não submeteu evidências para este departamento no quadrimestre selecionado.
+            </p>
+          </div>
+
+          {/* Submission Lock Control */}
+          <div className="max-w-md mx-auto p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3 text-left">
+            <div>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
+                Submissões do Auditado ({selectedPeriod})
+              </span>
+              <span className="text-[11px] text-slate-500 block mt-0.5">
+                {isSubmissionsLocked ? 'Período atualmente bloqueado' : 'Período aberto para submissões'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onToggleSubmissionsLock?.(selectedPeriod, !isSubmissionsLocked)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
+                isSubmissionsLocked
+                  ? 'bg-white hover:bg-slate-100 text-slate-800 border border-slate-300'
+                  : 'bg-[#151e33] hover:bg-slate-900 text-white border border-[#ff6ef6]'
+              }`}
+            >
+              <Lock className="w-3.5 h-3.5 text-[#ff6ef6]" />
+              <span>{isSubmissionsLocked ? 'Desbloquear' : 'Bloquear Submissões'}</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* ========================================== */}
+          {/* PASSO 1: PRÉ-TRIAGEM DE ELEGIBILIDADE */}
+          {/* ========================================== */}
+          {step === 1 && (
+            <div className="bg-white p-6 border border-slate-200 rounded-2xl shadow-sm space-y-6">
+              
+              {/* Prominent Submissions Lock Action in Pre-Triagem */}
+              <div className="p-4 bg-slate-50 border-2 border-purple-200 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-900">
+                      Estado de Submissões do Auditado ({selectedPeriod}):
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded text-[11px] font-black uppercase tracking-wider ${
+                      isSubmissionsLocked ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    }`}>
+                      {isSubmissionsLocked ? '🔒 Submissões Bloqueadas' : '🔓 Submissões Abertas'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {isSubmissionsLocked
+                      ? 'O auditado está impedido de adicionar novas evidências ou editar submissões neste quadrimestre.'
+                      : 'Bloqueia o período para garantir que nenhuma evidência é alterada pelo auditado durante a auditoria.'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleSubmissionsLock?.(selectedPeriod, !isSubmissionsLocked)}
+                  className={`px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-md cursor-pointer shrink-0 ${
+                    isSubmissionsLocked
+                      ? 'bg-white hover:bg-slate-100 text-slate-800 border border-slate-300'
+                      : 'bg-[#151e33] hover:bg-slate-900 text-white border-2 border-[#ff6ef6]'
+                  }`}
+                >
+                  <Lock className={`w-4 h-4 ${isSubmissionsLocked ? 'text-slate-600' : 'text-[#ff6ef6]'}`} />
+                  <span>{isSubmissionsLocked ? 'Desbloquear Submissões do Auditado' : 'Bloquear Novas Submissões do Auditado'}</span>
+                </button>
+              </div>
+
+              <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
+                    PASSO 1 DE 4: TRIAGEM DE SUBMISSÕES
+                  </span>
+                  <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
+                    Classificação de Elegibilidade ({submittedObjectives.length} Itens Submetidos)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Classifica cada submissão como "Documento Elegível" (requer auditoria formal) ou "Atividade Simples / Meta".
+                  </p>
+                </div>
+              </div>
+
+              {/* Submissions List */}
+              <div className="space-y-4">
+                {submittedObjectives.map((obj) => {
+                  const sub = obj.submissions?.[selectedPeriod];
+                  const currentType = sub?.submissionType || (obj.tipoAtividade === 'Documento' ? 'Documento Elegível' : 'Atividade Simples');
+
+                  return (
+                    <div key={obj.id} className="p-4 bg-gray-50 border border-slate-200 rounded-xl space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-xs bg-[#151e33] text-white px-2 py-0.5 rounded">
+                              {obj.id}
+                            </span>
+                            <span className="text-xs font-bold uppercase text-slate-500">
+                              {obj.areaResponsabilidade}
+                            </span>
+                          </div>
+
+                          <h4 className="font-bold text-sm text-[#151e33]">
+                            {obj.title}
+                          </h4>
+
+                          {sub?.evidenceLink && (
+                            <a
+                              href={sub.evidenceLink}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[#ff6ef6] hover:text-pink-600 underline text-xs font-bold inline-flex items-center gap-1"
+                            >
+                              Abrir Evidência Submetida <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                          )}
+
+                          {/* AUDITADO COMMENT DISPLAY */}
+                          {typeof sub?.notes === 'string' && sub.notes.trim() !== '' && (
+                            <div className="mt-2 p-3 bg-blue-50/80 border-l-4 border-blue-600 rounded-r text-xs text-slate-800 space-y-0.5">
+                              <span className="font-bold text-blue-900 uppercase tracking-wider text-xs flex items-center gap-1">
+                                <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                                Comentário do Auditado:
+                              </span>
+                              <p className="italic font-medium text-slate-700">
+                                "{sub.notes}"
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Classification Buttons */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isAuditConcluded}
+                            onClick={() => onUpdateSubmissionType(obj.id, selectedPeriod, 'Documento Elegível')}
+                            className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border rounded-lg transition-all ${
+                              isAuditConcluded ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                            } ${
+                              currentType === 'Documento Elegível'
+                                ? 'bg-[#151e33] text-[#ff6ef6] border-[#ff6ef6] shadow-sm font-black'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            Documento Elegível
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isAuditConcluded}
+                            onClick={() => onUpdateSubmissionType(obj.id, selectedPeriod, 'Atividade Simples')}
+                            className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wider border rounded-lg transition-all ${
+                              isAuditConcluded ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'
+                            } ${
+                              currentType === 'Atividade Simples'
+                                ? 'bg-[#151e33] text-[#ff6ef6] border-[#ff6ef6] shadow-sm font-black'
+                                : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                            }`}
+                          >
+                            Atividade / Meta
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Bottom Navigation */}
+              <div className="pt-4 border-t border-slate-200 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs px-8 py-3.5 tracking-widest rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                >
+                  <span>Próximo Passo: Avaliação de Atividades (Passo 2)</span>
+                  <ArrowRight className="w-4 h-4 text-[#0b1220]" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* PASSO 2: AVALIAÇÃO DE ATIVIDADES E METAS */}
+          {/* ========================================== */}
+          {step === 2 && (
+            <div className="bg-white p-6 border border-slate-200 rounded-2xl shadow-sm space-y-6">
+              <div className="border-b border-slate-200 pb-3">
+                <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
+                  PASSO 2 DE 4: AVALIAÇÃO DE METAS (EXCLUSIVO "ATIVIDADE SIMPLES")
+                </span>
+                <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
+                  Auditoria de Atividades & Metas Diretas
+                </h3>
+              </div>
+
+              {submittedObjectives.filter(
+                (obj) => obj.submissions?.[selectedPeriod]?.submissionType === 'Atividade Simples'
+              ).length === 0 ? (
+                <div className="p-8 text-center bg-gray-50 border border-slate-200 rounded-xl">
+                  <p className="text-xs text-slate-600 font-bold uppercase tracking-wider">
+                    Nenhuma Atividade Simples identificada no Passo 1 (Pré-Triagem) para este departamento.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {submittedObjectives
+                    .filter(
+                      (obj) => obj.submissions?.[selectedPeriod]?.submissionType === 'Atividade Simples'
+                    )
+                    .map((obj) => {
+                      const sub = obj.submissions?.[selectedPeriod];
+                      const isActLocked = isAuditConcluded || Boolean(sub?.isLocked === true && !unlockedActivities[obj.id]);
+                      const currentIncrement = activityValues[obj.id] !== undefined
+                        ? activityValues[obj.id]
+                        : (sub?.incrementAchieved ?? 0);
+
+                      const periodicidade = obj.periodicidade || 'Anual';
+                      const expectedTarget = getPeriodExpectedTarget(obj, selectedPeriod);
+                      const periodCompliance = expectedTarget > 0 ? Math.min(100, Math.round((currentIncrement / expectedTarget) * 100)) : 100;
+                      const isAnual = periodicidade === 'Anual' || (!periodicidade.includes('Quadrimestral') && !periodicidade.includes('Mensal') && !periodicidade.includes('Semestral'));
+                      const timeline = evaluateObjectiveTimeline(obj);
+                      
+                      // Calculate prior accumulated progress strictly from previous period
+                      let prevProgressPct = 0;
+                      if (selectedPeriod === 'Q2') prevProgressPct = timeline.q1Percentage;
+                      else if (selectedPeriod === 'Q3') prevProgressPct = timeline.q2Percentage;
+                      else if (selectedPeriod === 'Final') prevProgressPct = timeline.q3Percentage;
+
+                      // Calculate increment percentage for current period
+                      const meta = obj.resultadoChave > 0 ? obj.resultadoChave : 1;
+                      let incPct = 0;
+                      if (isAnual) {
+                        if (meta === 1) {
+                          incPct = currentIncrement <= 1 && currentIncrement > 0 ? Math.round(currentIncrement * 100) : Math.round(currentIncrement);
+                        } else {
+                          incPct = Math.round((currentIncrement / meta) * 100);
+                        }
+                      } else {
+                        incPct = expectedTarget > 0 ? Math.round((currentIncrement / expectedTarget) * 100) : 100;
+                      }
+
+                      const newCalculatedProgress = isAnual ? prevProgressPct + incPct : incPct;
+
+                      return (
+                        <div key={obj.id} className="p-4 bg-gray-50 border border-slate-200 rounded-xl space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-mono font-bold text-xs bg-[#151e33] text-white px-2 py-0.5 rounded">
+                                  {obj.id}
+                                </span>
+                                <span className={`text-xs font-black uppercase px-2 py-0.5 rounded border ${
+                                  periodicidade === 'Mensal'
+                                    ? 'bg-indigo-50 text-indigo-900 border-indigo-200'
+                                    : periodicidade === 'Quadrimestral'
+                                    ? 'bg-pink-50 text-pink-900 border-pink-200'
+                                    : 'bg-slate-100 text-slate-800 border-slate-300'
+                                }`}>
+                                  Periodicidade: {periodicidade}
+                                </span>
+                                {isAnual && newCalculatedProgress > 100 && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 px-2 py-0.5 rounded border border-emerald-300">
+                                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                                    Superação ({newCalculatedProgress}%)
+                                  </span>
+                                )}
+                                {isActLocked && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 px-2 py-0.5 rounded border border-amber-300">
+                                    <Lock className="w-3 h-3 text-amber-700" />
+                                    Bloqueado
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="font-bold text-sm text-[#151e33] mt-1.5">
+                                {obj.title}
+                              </h4>
+                            </div>
+
+                            <div className="shrink-0 flex items-center gap-2">
+                              <span className={`text-xs font-black px-3 py-1 uppercase tracking-widest rounded ${
+                                (isAnual ? newCalculatedProgress : periodCompliance) >= 100
+                                  ? 'text-emerald-700 bg-emerald-100'
+                                  : (isAnual ? newCalculatedProgress : periodCompliance) >= 60
+                                  ? 'text-amber-800 bg-amber-100'
+                                  : 'text-rose-700 bg-rose-100'
+                              }`}>
+                                {isAnual ? `${newCalculatedProgress}% Progresso Acumulado` : `${periodCompliance}% Cumprimento (${selectedPeriod})`}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs bg-white p-3 border border-slate-200 rounded-lg items-center">
+                            <div>
+                              <span className="text-xs uppercase font-bold text-slate-400 block tracking-widest">
+                                Meta Total
+                              </span>
+                              <span className="font-bold text-[#151e33] text-sm">
+                                {obj.resultadoChave}
+                              </span>
+                            </div>
+
+                            {isAnual ? (
+                              <div>
+                                <span className="text-xs uppercase font-bold text-slate-400 block tracking-widest">
+                                  Progresso Atual
+                                </span>
+                                <span className="font-black text-[#151e33] text-sm">
+                                  {newCalculatedProgress}%
+                                </span>
+                              </div>
+                            ) : (
+                              <div>
+                                <span className="text-xs uppercase font-bold text-slate-400 block tracking-widest">
+                                  Previsto no {selectedPeriod}
+                                </span>
+                                <span className="font-black text-[#151e33] text-sm">
+                                  {expectedTarget} {periodicidade === 'Mensal' ? 'ações / meses' : 'ação'}
+                                </span>
+                              </div>
+                            )}
+
+                            <div>
+                              <label className="text-xs uppercase font-bold text-slate-400 block tracking-widest mb-1">
+                                Incremento Realizado ({selectedPeriod})
+                              </label>
+                              {isActLocked ? (
+                                <div className="flex items-center justify-between bg-slate-100 border border-slate-300 rounded px-2.5 py-1.5">
+                                  <span className="font-black text-slate-900 text-xs">
+                                    {currentIncrement} {isAnual && meta === 1 && currentIncrement <= 1 && currentIncrement > 0 ? `(${Math.round(currentIncrement * 100)}%)` : ''}
+                                  </span>
+                                  <Lock className="w-3.5 h-3.5 text-slate-500" />
+                                </div>
+                              ) : (
+                                <div className="space-y-1">
+                                  <input
+                                    type="number"
+                                    step={isAnual && meta === 1 ? "0.01" : "1"}
+                                    min="0"
+                                    value={currentIncrement}
+                                    onChange={(e) => {
+                                      const val = e.target.value === '' ? 0 : Number(e.target.value);
+                                      setActivityValues((prev) => ({
+                                        ...prev,
+                                        [obj.id]: isNaN(val) ? 0 : Math.max(0, val)
+                                      }));
+                                    }}
+                                    className="bg-white border border-slate-300 rounded px-2.5 py-1 text-xs font-bold text-slate-900 focus:border-[#ff6ef6] outline-none w-full"
+                                  />
+                                  {isAnual && (
+                                    <span className="text-[10px] text-emerald-700 font-bold block">
+                                      +{incPct}% no {selectedPeriod}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col justify-center space-y-1">
+                              <span className="text-xs uppercase font-bold text-slate-400 block tracking-widest">
+                                Ação / Estado
+                              </span>
+                              {isAuditConcluded ? (
+                                <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 border border-slate-300 rounded py-1.5 px-2">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Bloqueado</span>
+                                </div>
+                              ) : isActLocked ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (onUnlockAudit) onUnlockAudit(obj.id, selectedPeriod);
+                                    setUnlockedActivities((prev) => ({ ...prev, [obj.id]: true }));
+                                    setActivityValues((prev) => ({ ...prev, [obj.id]: currentIncrement }));
+                                  }}
+                                  className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold uppercase text-[11px] tracking-wider rounded border border-amber-300 flex items-center justify-center gap-1 cursor-pointer transition-all shadow-sm"
+                                >
+                                  <Pencil className="w-3 h-3 text-amber-700" />
+                                  <span>Editar</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    onUpdateActivityMetric(obj.id, selectedPeriod, currentIncrement);
+                                    setUnlockedActivities((prev) => ({ ...prev, [obj.id]: false }));
+                                  }}
+                                  className="px-3 py-1.5 bg-[#151e33] hover:bg-slate-900 text-white font-bold uppercase text-[11px] tracking-wider rounded border border-[#ff6ef6] flex items-center justify-center gap-1 cursor-pointer transition-all shadow-sm"
+                                >
+                                  <Check className="w-3 h-3 text-[#ff6ef6]" />
+                                  <span>Guardar Avaliação</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {periodicidade === 'Mensal' && (
+                            <p className="text-xs text-slate-500 font-medium italic">
+                              💡 Regra Mensal (3 meses por auditoria): 1 ação = 33% | 2 ações = 67% | 3 ações = 100% no período auditado.
+                            </p>
+                          )}
+                          {(periodicidade === 'Quadrimestral' || periodicidade === 'Trimestral') && (
+                            <p className="text-xs text-slate-500 font-medium italic">
+                              💡 Regra Quadrimestral: Cada quadrimestre é avaliado de forma independente contra a meta. A Coluna 21 acumula a média dos 3 períodos do ano.
+                            </p>
+                          )}
+                          {periodicidade === 'Semestral' && (
+                            <p className="text-xs text-slate-500 font-medium italic">
+                              💡 Regra Semestral: Cada semestre é avaliado de forma independente. A Coluna 21 acumula a proporção anual (2 semestres).
+                            </p>
+                          )}
+                          {(periodicidade === 'Quadrimestral' || periodicidade === 'Trimestral') && (
+                            <p className="text-xs text-slate-500 font-medium italic">
+                              💡 Regra Periódica: 1 entrega no período = 100% de cumprimento do período (25% no progresso global anual).
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+
+              {/* Sequential Navigation */}
+              <div className="pt-4 border-t border-slate-200 flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="bg-slate-100 hover:bg-slate-200 text-[#151e33] font-bold uppercase text-xs px-6 py-3 tracking-widest flex items-center gap-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 text-[#151e33]" />
+                  <span>Voltar ao Passo 1</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs px-8 py-3.5 tracking-widest rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                >
+                  <span>Próximo Passo: Avaliação de Documentos (Passo 3)</span>
+                  <ArrowRight className="w-4 h-4 text-[#0b1220]" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* PASSO 3: AVALIAÇÃO UNIFICADA DE DOCUMENTOS */}
+          {/* ========================================== */}
+          {step === 3 && (
+            <div className="bg-white p-6 border border-slate-200 rounded-2xl shadow-sm space-y-6">
+              <div className="border-b border-slate-200 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
+                    PASSO 3 DE 4: AVALIAÇÃO DOCUMENTAL UNIFICADA
+                  </span>
+                  <h3 className="text-lg font-black text-[#151e33] uppercase mt-0.5">
+                    Auditoria de Formatação (4 Critérios) e Conteúdo (5 Critérios)
+                  </h3>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSampleRandom25}
+                  className="bg-[#151e33] hover:bg-slate-900 text-white font-bold uppercase text-xs tracking-widest px-4 py-2 rounded-lg flex items-center gap-2 border border-[#ff6ef6] cursor-pointer shadow-sm"
+                >
+                  <Shuffle className="w-3.5 h-3.5 text-[#ff6ef6]" />
+                  <span>Reamostragem (25% Conteúdo)</span>
+                </button>
+              </div>
+
+              {/* Selector Tabs for Eligible Documents */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200">
+                {eligibleDocObjectives.map((doc) => {
+                  const isSelected = doc.id === activeDocId;
+                  const docSub = doc.submissions?.[selectedPeriod];
+                  const isSampled = docSub?.isSampledForContent;
+                  const isLocked = Boolean(docSub?.finalDocumentScore !== undefined && docSub?.isLocked !== false);
+
+                  return (
+                    <button
+                      key={doc.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveDocId(doc.id);
+                        setFormattingRatings((doc.submissions?.[selectedPeriod]?.formattingEvaluation?.criteria as any) || {});
+                        setContentRatings((doc.submissions?.[selectedPeriod]?.contentEvaluation?.criteria as any) || {});
+                      }}
+                      className={`px-3 py-2 text-xs font-bold uppercase tracking-wider border rounded-lg whitespace-nowrap transition-all cursor-pointer flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-[#151e33] text-white border-[#ff6ef6] shadow-sm font-black'
+                          : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="font-mono">{doc.id}</span>
+                      {isLocked && (
+                        <Lock className="w-3 h-3 text-amber-400" />
+                      )}
+                      {isSampled && (
+                        <span className="ml-1 text-xs bg-[#ff6ef6] text-[#0b1220] px-1.5 py-0.5 rounded font-black">
+                          25% Amostra
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Active Document Details */}
+              {activeDocObj ? (
+                <div className="space-y-6">
+                  
+                  {/* Lock Banner */}
+                  {isDocLocked && (
+                    <div className="p-3.5 bg-amber-50 border-2 border-amber-300 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-sm">
+                      <div className="flex items-center gap-2.5 text-amber-950 font-bold text-xs">
+                        <Lock className="w-5 h-5 text-amber-600 shrink-0" />
+                        <div>
+                          <span className="block font-black uppercase tracking-wider text-amber-900">Avaliação Bloqueada</span>
+                          <span className="text-amber-800 font-medium">Esta auditoria está concluída e protegida contra alterações acidentais.</span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onUnlockAudit) onUnlockAudit(activeDocObj.id, selectedPeriod);
+                          setUnlockedDocs((prev) => ({ ...prev, [activeDocObj.id]: true }));
+                        }}
+                        className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-black text-xs uppercase tracking-wider rounded-lg flex items-center justify-center gap-1.5 cursor-pointer shadow transition-all shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Editar Avaliação</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Document Status Header */}
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-bold bg-[#151e33] text-white px-2 py-0.5 rounded">
+                          {activeDocObj.id}
+                        </span>
+                        {isDocLocked && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 px-2 py-0.5 rounded border border-amber-300">
+                            <Lock className="w-3 h-3 text-amber-700" />
+                            Bloqueado
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="font-bold text-base text-[#151e33]">
+                        {activeDocObj.title}
+                      </h4>
+                      {activeSub?.evidenceLink && (
+                        <a
+                          href={activeSub.evidenceLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[#ff6ef6] hover:text-pink-600 underline text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          Abrir Documento Submetido <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+
+                      {/* Prominent Auditado Comment */}
+                      {typeof activeSub?.notes === 'string' && activeSub.notes.trim() !== '' && (
+                        <div className="mt-2 p-3 bg-blue-50/90 border-l-4 border-blue-600 rounded-r text-xs text-slate-800 space-y-0.5">
+                          <span className="font-bold text-blue-900 uppercase tracking-wider text-xs flex items-center gap-1">
+                            <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                            Comentário do Auditado:
+                          </span>
+                          <p className="italic font-medium text-slate-700">
+                            "{activeSub.notes}"
+                          </p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Sampling & Score Card */}
+                    <div className="shrink-0 text-right space-y-1">
+                      {isSampledForContent ? (
+                        <span className="bg-[#ff6ef6] text-[#0b1220] text-xs font-black uppercase tracking-widest px-3 py-1.5 rounded block shadow-sm">
+                          Amostrado para Conteúdo (25%)
+                        </span>
+                      ) : (
+                        <span className="bg-slate-200 text-slate-700 text-xs font-bold uppercase tracking-widest px-3 py-1.5 rounded block">
+                          Não Amostrado (Nota = 100% Formatação)
+                        </span>
+                      )}
+
+                      <div className="pt-1">
+                        {isDocEvaluationComplete ? (
+                          <span className="text-sm font-mono font-black text-[#151e33] block">
+                            Nota Calculada: <strong className="text-emerald-700 text-base">{currentFinalDocScore}%</strong>
+                          </span>
+                        ) : (
+                          <span className="text-xs font-bold text-rose-600 block">
+                            ⚠️ Avaliação Incompleta
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Warning banner if incomplete */}
+                  {!isDocEvaluationComplete && !isDocLocked && (
+                    <div className="p-3 bg-rose-50 border-l-4 border-rose-600 rounded-r text-xs text-rose-900 font-bold flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                      <span>Para concluir a avaliação, preencha todos os critérios obrigatórios (Cumpre, Parcial ou Não Cumpre).</span>
+                    </div>
+                  )}
+
+                  {/* ========================================== */}
+                  {/* SEÇÃO 1: FORMATAÇÃO (4 CRITÉRIOS PRINCIPAIS) */}
+                  {/* ========================================== */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                      <h4 className="text-xs font-bold text-[#151e33] uppercase tracking-widest flex items-center gap-2">
+                        <FileCheck className="w-4 h-4 text-[#ff6ef6]" />
+                        1. Avaliação de Formatação (4 Critérios Oficiais YME)
+                      </h4>
+                      <span className="text-xs font-black text-[#ff6ef6] bg-[#151e33] px-3 py-1 rounded uppercase tracking-widest">
+                        Nota Formatação: {formatValidation.complete ? `${formatValidation.score}%` : 'Pendente'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-3 text-xs">
+                      {FORMATTING_MAIN_CRITERIA.map((crit) => {
+                        const entry = formattingRatings[crit.id];
+                        const currentRating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
+                        const isExpanded = expandedDetails[crit.id] || false;
+
+                        return (
+                          <div key={crit.id} className="p-4 bg-gray-50 border border-slate-200 rounded-xl space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                  <h5 className="font-extrabold text-sm text-[#151e33]">
+                                    {crit.name}
+                                  </h5>
+                                  <span className="text-xs font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded">
+                                    Peso: {crit.weightPct}%
+                                  </span>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={() => toggleDetails(crit.id)}
+                                  className="text-xs text-blue-700 hover:text-blue-900 font-bold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <span>{isExpanded ? 'Ocultar detalhes da avaliação' : 'Ver detalhes da avaliação'}</span>
+                                  {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                </button>
+                              </div>
+
+                              {/* 3 Rating Buttons */}
+                              <div className="flex items-center gap-2 shrink-0">
+                                {(['Cumpre', 'Parcial', 'Não Cumpre'] as RatingOption[]).map((opt) => {
+                                  const isSelected = currentRating === opt;
+                                  return (
+                                    <button
+                                      key={opt}
+                                      type="button"
+                                      disabled={isDocLocked}
+                                      onClick={() => handleFormatChange(crit.id, opt, typeof entry === 'object' ? entry?.comment : '', typeof entry === 'object' ? entry?.partialPercentage : 50)}
+                                      className={`px-3 py-1.5 text-xs uppercase tracking-wider font-extrabold rounded-lg transition-all ${
+                                        isDocLocked ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+                                      } ${
+                                        isSelected
+                                          ? opt === 'Cumpre'
+                                            ? 'bg-[#151e33] text-white shadow font-black'
+                                            : opt === 'Parcial'
+                                            ? 'bg-[#ff6ef6] text-[#0b1220] shadow font-black'
+                                            : 'bg-rose-600 text-white shadow font-black'
+                                          : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      {opt}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* Accordion: Sub-criteria Details */}
+                            {isExpanded && (
+                              <div className="mt-3 p-3.5 bg-white border border-slate-200 rounded-lg space-y-2 text-xs">
+                                <span className="font-bold text-slate-800 uppercase tracking-wider block text-xs border-b pb-1">
+                                  Detalhes Avaliados em "{crit.name}":
+                                </span>
+                                <ul className="space-y-1.5 pl-2">
+                                  {crit.items.map((subItem) => (
+                                    <li key={subItem.id} className="text-slate-700 flex items-start gap-2">
+                                      <span className="text-[#ff6ef6] font-bold">&bull;</span>
+                                      <div>
+                                        <strong className="text-slate-900">{subItem.name}:</strong> {subItem.validationRule}
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+
+                            {/* Interactive Partial Percentage Selector */}
+                            {currentRating === 'Parcial' && (
+                              <div className="mt-2 p-3 bg-pink-50/80 border border-pink-200 rounded-lg space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-slate-800 text-xs flex items-center gap-1">
+                                    <Percent className="w-3.5 h-3.5 text-[#ff6ef6]" />
+                                    Percentagem Efetiva Obtida no Critério:
+                                  </span>
+                                  <span className="font-black text-[#151e33] text-xs bg-white px-2.5 py-1 border border-pink-300 rounded shadow-xs">
+                                    {entry?.partialPercentage ?? 50}% &rarr; <strong className="text-emerald-700 font-mono font-black">{(crit.weightPct * ((entry?.partialPercentage ?? 50) / 100)).toFixed(2)}%</strong> (de {crit.weightPct}%)
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <input
+                                    type="range"
+                                    min="1"
+                                    max="99"
+                                    step="1"
+                                    disabled={isDocLocked}
+                                    value={entry?.partialPercentage ?? 50}
+                                    onChange={(e) => handleFormatChange(crit.id, 'Parcial', entry?.comment, Number(e.target.value))}
+                                    className="flex-1 accent-[#ff6ef6] cursor-pointer"
+                                  />
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="99"
+                                    disabled={isDocLocked}
+                                    value={entry?.partialPercentage ?? 50}
+                                    onChange={(e) => {
+                                      const val = Math.max(1, Math.min(99, Number(e.target.value) || 1));
+                                      handleFormatChange(crit.id, 'Parcial', entry?.comment, val);
+                                    }}
+                                    className="w-16 bg-white border border-pink-300 rounded px-2 py-1 text-xs font-bold text-center text-slate-900 outline-none focus:border-[#ff6ef6]"
+                                  />
+                                  <span className="text-xs font-bold text-slate-500">%</span>
+                                </div>
+                                <p className="text-[10px] text-slate-500 font-medium italic">
+                                  * Intervalo permitido: &gt; 0% e &lt; 100% (&gt; 0% e &lt; {crit.weightPct}% do total do critério).
+                                </p>
+                              </div>
+                            )}
+
+                            {/* Comment Input for Non-conformity */}
+                            {(currentRating === 'Parcial' || currentRating === 'Não Cumpre') && (
+                              <input
+                                type="text"
+                                disabled={isDocLocked}
+                                value={typeof entry === 'object' ? entry.comment || '' : ''}
+                                onChange={(e) => handleFormatChange(crit.id, currentRating, e.target.value, entry?.partialPercentage)}
+                                placeholder="Descreve a não conformidade encontrada neste critério..."
+                                className="w-full bg-white border border-rose-300 rounded px-3 py-1.5 text-xs text-slate-900 focus:border-rose-500 outline-none disabled:bg-slate-100 disabled:cursor-not-allowed"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* ========================================== */}
+                  {/* SEÇÃO 2: CONTEÚDO (5 CRITÉRIOS PRINCIPAIS) */}
+                  {/* ========================================== */}
+                  <div className="space-y-4 pt-4 border-t border-slate-200">
+                    <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                      <h4 className="text-xs font-bold text-[#151e33] uppercase tracking-widest flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-[#ff6ef6]" />
+                        2. Avaliação de Conteúdo (5 Critérios Oficiais YME)
+                      </h4>
+                      <span className="text-xs font-black text-[#ff6ef6] bg-[#151e33] px-3 py-1 rounded uppercase tracking-widest">
+                        Nota Conteúdo: {isSampledForContent ? (contentValidation.complete ? `${contentValidation.score}%` : 'Pendente') : 'N/A (100% Formatação)'}
+                      </span>
+                    </div>
+
+                    {!isSampledForContent ? (
+                      <div className="p-4 bg-slate-100 text-slate-700 text-xs font-bold rounded-xl flex items-center gap-2">
+                        <Info className="w-4 h-4 text-slate-500" />
+                        <span>Este documento não foi sorteado na amostragem aleatória de 25%. A Nota Final corresponde integralmente à Avaliação de Formatação.</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-3 text-xs">
+                        {CONTENT_MAIN_CRITERIA.map((crit) => {
+                          const entry = contentRatings[crit.id];
+                          const currentRating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
+                          const isExpanded = expandedDetails[crit.id] || false;
+
+                          return (
+                            <div key={crit.id} className="p-4 bg-gray-50 border border-slate-200 rounded-xl space-y-3">
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                    <h5 className="font-extrabold text-sm text-[#151e33]">
+                                      {crit.name}
+                                    </h5>
+                                    <span className="text-xs font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded">
+                                      Peso: {crit.weightPct}%
+                                    </span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleDetails(crit.id)}
+                                    className="text-xs text-blue-700 hover:text-blue-900 font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <span>{isExpanded ? 'Ocultar perguntas orientadoras' : 'Ver perguntas orientadoras'}</span>
+                                    {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                  </button>
+                                </div>
+
+                                {/* 3 Rating Buttons */}
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {(['Cumpre', 'Parcial', 'Não Cumpre'] as RatingOption[]).map((opt) => {
+                                    const isSelected = currentRating === opt;
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        disabled={isDocLocked}
+                                        onClick={() => handleContentChange(crit.id, opt, typeof entry === 'object' ? entry?.comment : '', typeof entry === 'object' ? entry?.partialPercentage : 50)}
+                                        className={`px-3 py-1.5 text-xs uppercase tracking-wider font-extrabold rounded-lg transition-all ${
+                                          isDocLocked ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+                                        } ${
+                                          isSelected
+                                            ? opt === 'Cumpre'
+                                              ? 'bg-[#151e33] text-white shadow font-black'
+                                              : opt === 'Parcial'
+                                              ? 'bg-[#ff6ef6] text-[#0b1220] shadow font-black'
+                                              : 'bg-rose-600 text-white shadow font-black'
+                                            : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* Accordion: Guiding Questions */}
+                              {isExpanded && (
+                                <div className="mt-3 p-3.5 bg-white border border-slate-200 rounded-lg space-y-2 text-xs">
+                                  <span className="font-bold text-slate-800 uppercase tracking-wider block text-xs border-b pb-1">
+                                    Perguntas de Verificação para "{crit.name}":
+                                  </span>
+                                  <ul className="space-y-1.5 pl-2">
+                                    {crit.questions.map((q, idx) => (
+                                      <li key={idx} className="text-slate-700 flex items-start gap-2">
+                                        <span className="text-[#ff6ef6] font-bold">&bull;</span>
+                                        <span>{q}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              {/* Interactive Partial Percentage Selector for Content */}
+                              {currentRating === 'Parcial' && (
+                                <div className="mt-2 p-3 bg-pink-50/80 border border-pink-200 rounded-lg space-y-2">
+                                  <div className="flex items-center justify-between">
+                                    <span className="font-bold text-slate-800 text-xs flex items-center gap-1">
+                                      <Percent className="w-3.5 h-3.5 text-[#ff6ef6]" />
+                                      Percentagem Efetiva Obtida no Critério:
+                                    </span>
+                                    <span className="font-black text-[#151e33] text-xs bg-white px-2.5 py-1 border border-pink-300 rounded shadow-xs">
+                                      {entry?.partialPercentage ?? 50}% &rarr; <strong className="text-emerald-700 font-mono font-black">{(crit.weightPct * ((entry?.partialPercentage ?? 50) / 100)).toFixed(2)}%</strong> (de {crit.weightPct}%)
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-3">
+                                    <input
+                                      type="range"
+                                      min="1"
+                                      max="99"
+                                      step="1"
+                                      disabled={isDocLocked}
+                                      value={entry?.partialPercentage ?? 50}
+                                      onChange={(e) => handleContentChange(crit.id, 'Parcial', entry?.comment, Number(e.target.value))}
+                                      className="flex-1 accent-[#ff6ef6] cursor-pointer"
+                                    />
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="99"
+                                      disabled={isDocLocked}
+                                      value={entry?.partialPercentage ?? 50}
+                                      onChange={(e) => {
+                                        const val = Math.max(1, Math.min(99, Number(e.target.value) || 1));
+                                        handleContentChange(crit.id, 'Parcial', entry?.comment, val);
+                                      }}
+                                      className="w-16 bg-white border border-pink-300 rounded px-2 py-1 text-xs font-bold text-center text-slate-900 outline-none focus:border-[#ff6ef6]"
+                                    />
+                                    <span className="text-xs font-bold text-slate-500">%</span>
+                                  </div>
+                                  <p className="text-[10px] text-slate-500 font-medium italic">
+                                    * Intervalo permitido: &gt; 0% e &lt; 100% (&gt; 0% e &lt; {crit.weightPct}% do total do critério).
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* Optional Comment */}
+                              <input
+                                type="text"
+                                disabled={isDocLocked}
+                                value={typeof entry === 'object' ? entry.comment || '' : ''}
+                                onChange={(e) => handleContentChange(crit.id, currentRating, e.target.value, entry?.partialPercentage)}
+                                placeholder="Comentários sobre o conteúdo (opcional)..."
+                                className="w-full bg-white border border-slate-300 rounded px-3 py-1.5 text-xs text-slate-900 focus:border-[#ff6ef6] outline-none disabled:bg-slate-100 disabled:cursor-not-allowed"
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Feedback Message */}
+                  {savedDocToast === activeDocObj.id && (
+                    <div className="p-3 bg-emerald-50 border-2 border-emerald-500 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2 animate-fadeIn">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      <span>Avaliação do documento <strong>{activeDocObj.id}</strong> gravada e bloqueada com sucesso!</span>
+                    </div>
+                  )}
+
+                  {/* Save / Lock Button */}
+                  {isDocLocked ? (
+                    <div className="p-3.5 bg-slate-100 border border-slate-300 rounded-xl text-center text-xs font-bold text-slate-600 flex items-center justify-center gap-2">
+                      <Lock className="w-4 h-4 text-slate-500" />
+                      <span>Avaliação guardada e bloqueada. Para alterar critérios, clica em <strong>"Editar Avaliação"</strong> no topo.</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!isDocEvaluationComplete}
+                      onClick={handleSaveUnifiedAudit}
+                      className={`w-full font-bold uppercase text-xs py-3.5 px-4 tracking-widest flex items-center justify-center gap-2 rounded-xl transition-all shadow-md ${
+                        isDocEvaluationComplete
+                          ? 'bg-[#151e33] hover:bg-slate-900 text-white border border-[#ff6ef6] cursor-pointer'
+                          : 'bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed'
+                      }`}
+                    >
+                      <Check className="w-4 h-4 text-[#ff6ef6]" />
+                      <span>Guardar Avaliação do Documento ({activeDocObj.id})</span>
+                    </button>
+                  )}
+
+                </div>
+              ) : null}
+
+              {/* Sequential Navigation */}
+              <div className="pt-4 border-t border-slate-200 flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="bg-slate-100 hover:bg-slate-200 text-[#151e33] font-bold uppercase text-xs px-6 py-3 tracking-widest flex items-center gap-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 text-[#151e33]" />
+                  <span>Voltar ao Passo 2</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setStep(4)}
+                  className="bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs px-8 py-3.5 tracking-widest rounded-lg flex items-center gap-2 transition-all shadow-md cursor-pointer"
+                >
+                  <span>Concluir Auditoria: Ver Dashboard & Exportação (Passo 4)</span>
+                  <ArrowRight className="w-4 h-4 text-[#0b1220]" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* ========================================== */}
+          {/* PASSO 4: DASHBOARD CONSOLIDADO & EXPORTAÇÃO */}
+          {/* ========================================== */}
+          {step === 4 && (
+            <div className="space-y-6">
+              
+              {/* Executive Summary Bar */}
+              <div className="bg-[#151e33] text-white p-6 border-b-4 border-[#ff6ef6] rounded-2xl shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div>
+                  <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
+                    PASSO 4 DE 4: CONSOLIDAÇÃO & EXPORTAÇÃO
+                  </span>
+                  <h3 className="text-2xl font-black uppercase tracking-tight mt-0.5">
+                    Relatório
+                  </h3>
+                  <p className="text-xs text-slate-300 mt-1">
+                    Departamento: <strong className="text-white">{selectedDept}</strong> &bull; Período: <strong className="text-[#ff6ef6]">{selectedPeriod}</strong>
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {isAuditConcluded ? (
+                    <button
+                      type="button"
+                      onClick={() => onReopenAudit?.(selectedDept, selectedPeriod)}
+                      className="bg-emerald-700 hover:bg-emerald-600 text-white font-black uppercase text-xs tracking-widest px-5 py-3 rounded-lg flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      <span>Reabrir Auditoria para Edição</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onConcludeAudit(selectedDept, selectedPeriod)}
+                      className="bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs tracking-widest px-5 py-3 rounded-lg flex items-center gap-2 shadow-lg transition-all border-2 border-white/80 focus:outline-none focus:ring-2 focus:ring-white cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-[#0b1220]" />
+                      <span>Concluir & Gravar Auditoria ({selectedPeriod})</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => exportPeriodObjectivesToExcel(objectives, selectedDept, selectedPeriod)}
+                    className="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold uppercase text-xs tracking-widest px-4 py-3 rounded-lg flex items-center gap-2 shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-white" />
+                    <span>Exportar Excel (.xlsx)</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsGoogleDocModalOpen(true)}
+                    className="bg-[#151e33] hover:bg-slate-900 text-white font-bold uppercase text-xs tracking-widest px-4 py-3 rounded-lg flex items-center gap-2 shadow-md transition-all border border-[#ff6ef6] focus:outline-none focus:ring-2 focus:ring-slate-400 cursor-pointer"
+                  >
+                    <FileText className="w-4 h-4 text-[#ff6ef6]" />
+                    <span>Gerar Relatório (Google Docs)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 22-Column Official Excel Table */}
+              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden space-y-4">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                  <h4 className="font-black text-sm uppercase text-[#151e33] tracking-wide">
+                    Tabela Oficial Consolidada — {selectedDept} ({deptObjectives.length} Objetivos)
+                  </h4>
+                  <span className="text-xs text-slate-500 font-bold uppercase">
+                    Estrutura de 22 Colunas &bull; YME Official Standard
+                  </span>
+                </div>
+
+                <div className="overflow-x-auto max-h-[600px]">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-[#151e33] text-white uppercase text-xs tracking-wider sticky top-0 z-10 font-bold">
+                      <tr>
+                        <th className="p-2 border border-slate-700"># Dim</th>
+                        <th className="p-2 border border-slate-700 min-w-[140px]">Dimensão Estratégica</th>
+                        <th className="p-2 border border-slate-700"># Pilar</th>
+                        <th className="p-2 border border-slate-700 min-w-[140px]">Pilar</th>
+                        <th className="p-2 border border-slate-700"># Área</th>
+                        <th className="p-2 border border-slate-700 min-w-[140px]">Área-Chave</th>
+                        <th className="p-2 border border-slate-700"># Resp</th>
+                        <th className="p-2 border border-slate-700 min-w-[140px]">Área Responsabilidade</th>
+                        <th className="p-2 border border-slate-700"># Obj</th>
+                        <th className="p-2 border border-slate-700 min-w-[200px]">Objetivo</th>
+                        <th className="p-2 border border-slate-700 text-center">Periodicidade</th>
+                        <th className="p-2 border border-slate-700 text-center">Tipo</th>
+                        <th className="p-2 border border-slate-700 text-center">Meta</th>
+
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q1' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Auditoria #1</th>
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q1' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Estado Q1</th>
+
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q2' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Auditoria #2</th>
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q2' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Estado Q2</th>
+
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q3' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Auditoria #3</th>
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Q3' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Estado Q3</th>
+
+                        <th className={`p-2 border border-slate-700 text-center ${selectedPeriod === 'Final' ? 'border-purple-400 bg-purple-950 text-[#ff6ef6] font-black' : ''}`}>Auditoria Final</th>
+                        
+                        {/* Coluna 21 - Estado Final is ALWAYS visually highlighted */}
+                        <th className="p-2 border-2 border-amber-400 bg-amber-950 text-amber-300 text-center font-black">Estado Final</th>
+
+                        <th className="p-2 border border-slate-700">Responsável</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 font-medium">
+                      {deptObjectives.map((obj) => {
+                        const timeline = evaluateObjectiveTimeline(obj);
+                        const isSubmitted = submittedObjectives.some((s) => s.id === obj.id);
+
+                        return (
+                          <tr key={obj.id} className={`hover:bg-slate-50 transition-colors ${isSubmitted ? 'bg-purple-50/20' : ''}`}>
+                            <td className="p-2 border border-slate-200 font-mono text-xs">{obj.dimensaoCode || 'A'}</td>
+                            <td className="p-2 border border-slate-200 text-xs">{obj.dimensaoEstrategica}</td>
+                            <td className="p-2 border border-slate-200 font-mono text-xs">{obj.pilarCode || 'A.1'}</td>
+                            <td className="p-2 border border-slate-200 text-xs">{obj.pilar}</td>
+                            <td className="p-2 border border-slate-200 font-mono text-xs">{obj.areaChaveCode || 'A.1.1'}</td>
+                            <td className="p-2 border border-slate-200 text-xs">{obj.areaChave}</td>
+                            <td className="p-2 border border-slate-200 font-mono text-xs">{obj.areaRespCode || 'A.1.1.1'}</td>
+                            <td className="p-2 border border-slate-200 text-xs">{obj.areaResponsabilidade}</td>
+                            <td className="p-2 border border-slate-200 font-mono text-xs font-bold text-[#151e33]">{obj.objetivoCode || obj.id}</td>
+                            <td className="p-2 border border-slate-200 text-xs font-semibold text-[#151e33]">{obj.title}</td>
+                            <td className="p-2 border border-slate-200 text-center text-xs">{obj.periodicidade}</td>
+                            <td className="p-2 border border-slate-200 text-center text-xs">
+                              <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                                obj.tipoAtividade === 'Documento' ? 'bg-blue-100 text-blue-800' : 'bg-emerald-100 text-emerald-800'
+                              }`}>
+                                {obj.tipoAtividade}
+                              </span>
+                            </td>
+                            <td className="p-2 border border-slate-200 text-center font-mono font-bold text-xs">{obj.resultadoChave}</td>
+
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs ${selectedPeriod === 'Q1' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : ''}`}>{timeline.q1Achieved}</td>
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs font-bold ${selectedPeriod === 'Q1' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : 'text-slate-700'}`}>{timeline.q1Status}</td>
+
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs ${selectedPeriod === 'Q2' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : ''}`}>{timeline.q2Achieved}</td>
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs font-bold ${selectedPeriod === 'Q2' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : 'text-slate-700'}`}>{timeline.q2Status}</td>
+
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs ${selectedPeriod === 'Q3' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : ''}`}>
+                              {timeline.q3Achieved}
+                            </td>
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs font-bold ${selectedPeriod === 'Q3' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : 'text-slate-700'}`}>
+                              {timeline.q3Status}
+                            </td>
+
+                            <td className={`p-2 border border-slate-200 text-center font-mono text-xs ${selectedPeriod === 'Final' ? 'border-purple-300 bg-purple-50 font-black text-purple-900' : ''}`}>{timeline.finalAchieved}</td>
+                            
+                            {/* Coluna 21 - Estado Final is ALWAYS highlighted */}
+                            <td className="p-2 border-2 border-amber-300 bg-amber-50 text-center font-mono font-black text-xs text-amber-950">
+                              {timeline.finalStatus}
+                            </td>
+
+                            <td className="p-2 border border-slate-200 text-xs font-mono">{obj.responsavel || `${obj.primaryDepartment}R`}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Bottom Navigation */}
+              <div className="pt-4 border-t border-slate-200 flex justify-between items-center">
+                <button
+                  type="button"
+                  onClick={() => setStep(3)}
+                  className="bg-slate-100 hover:bg-slate-200 text-[#151e33] font-bold uppercase text-xs px-6 py-3 tracking-widest flex items-center gap-2 border border-slate-300 rounded-lg cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4 text-[#151e33]" />
+                  <span>Voltar ao Passo 3</span>
+                </button>
+              </div>
+
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Google Docs Generation & Export Modal */}
+      <GoogleDocModal
+        isOpen={isGoogleDocModalOpen}
+        onClose={() => setIsGoogleDocModalOpen(false)}
+        objectives={objectives}
+        department={selectedDept}
+        period={selectedPeriod}
+      />
+
+    </div>
+  );
+};

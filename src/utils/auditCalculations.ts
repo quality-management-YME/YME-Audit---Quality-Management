@@ -1,0 +1,279 @@
+import {
+  SMARTObjective,
+  EvidenceSubmission,
+  RatingOption,
+  DepartmentMetrics,
+  DepartmentName,
+  AuditPeriod
+} from '../types';
+import {
+  calculateFormattingScore,
+  calculateContentScore,
+  calculateFinalDocumentScore
+} from '../data/formatRules';
+import {
+  evaluateObjectiveTimeline,
+  getPeriodExpectedTargetByPeriodicity,
+  normalizeStateToDecimal,
+  formatStateDisplay
+} from './auditEvaluationEngine';
+
+export {
+  calculateFormattingScore,
+  calculateContentScore,
+  calculateFinalDocumentScore
+};
+
+/**
+ * Calculates expected target count/value for a specific quadrimestre (Q1, Q2, Q3)
+ * based strictly on periodicity and overall resultadoChave.
+ */
+export function getPeriodExpectedTarget(
+  obj: SMARTObjective,
+  period: AuditPeriod
+): number {
+  return getPeriodExpectedTargetByPeriodicity(
+    obj.periodicidade || 'Anual',
+    obj.resultadoChave || 1,
+    period
+  );
+}
+
+/**
+ * Gets the raw achieved value for a specific period
+ */
+export function getPeriodAchievedValue(
+  obj: SMARTObjective,
+  period: AuditPeriod
+): number {
+  if (period === 'Q1') return obj.q1Achieved || 0;
+  if (period === 'Q2') return obj.q2Achieved || 0;
+  if (period === 'Q3') return obj.q3Achieved || 0;
+  return obj.finalAchieved || 0;
+}
+
+/**
+ * Calculates Period Compliance Percentage (0 - 100%) for the analyzed Quadrimestre
+ * strictly derived from the central evaluation engine.
+ */
+export function getPeriodCompliancePct(
+  obj: SMARTObjective,
+  period: AuditPeriod
+): number {
+  const timeline = evaluateObjectiveTimeline(obj);
+  if (period === 'Q1') return timeline.q1Percentage;
+  if (period === 'Q2') return timeline.q2Percentage;
+  if (period === 'Q3') return timeline.q3Percentage;
+  return timeline.finalPercentage;
+}
+
+/**
+ * Calculates Global Year-to-Date Progress Percentage (0 - 100%)
+ */
+export function getGlobalProgressPct(
+  obj: SMARTObjective,
+  period: AuditPeriod = 'Q3'
+): number {
+  const timeline = evaluateObjectiveTimeline(obj);
+  return timeline.globalProgressPct;
+}
+
+/**
+ * Derives current Audit Workflow Status
+ */
+export function getAuditStatus(
+  obj: SMARTObjective,
+  period: AuditPeriod = 'Q3'
+): 'Concluído' | 'Em Auditoria' | 'Pendente' {
+  const globalPct = getGlobalProgressPct(obj, period);
+  if (globalPct >= 100) {
+    return 'Concluído';
+  }
+
+  const sub = obj.submissions?.[period];
+  if (!sub || !sub.evidenceLink) {
+    return 'Pendente';
+  }
+
+  return 'Em Auditoria';
+}
+
+/**
+ * Randomly samples 25% of eligible documents for content audit in a department
+ */
+export function sampleEligibleDocuments(
+  objectives: SMARTObjective[],
+  department: DepartmentName,
+  period: AuditPeriod,
+  ratio: number = 0.25
+): SMARTObjective[] {
+  const deptEligible = objectives.filter(
+    (o) =>
+      o.primaryDepartment === department &&
+      o.submissions?.[period]?.submissionType === 'Documento Elegível'
+  );
+
+  if (deptEligible.length === 0) return objectives;
+
+  const countToSample = Math.max(1, Math.ceil(deptEligible.length * ratio));
+  const shuffled = [...deptEligible].sort(() => 0.5 - Math.random());
+  const sampledIds = new Set(shuffled.slice(0, countToSample).map((o) => o.id));
+
+  return objectives.map((obj) => {
+    if (obj.primaryDepartment !== department) return obj;
+    const currentSub = obj.submissions?.[period];
+    if (!currentSub || currentSub.submissionType !== 'Documento Elegível') return obj;
+
+    return {
+      ...obj,
+      submissions: {
+        ...obj.submissions,
+        [period]: {
+          ...currentSub,
+          isSampledForContent: sampledIds.has(obj.id)
+        }
+      }
+    };
+  });
+}
+
+/**
+ * Computes department metrics, progress, quadrant, and effort/impact matrix data
+ */
+export function computeDepartmentMetrics(
+  objectives: SMARTObjective[],
+  department: DepartmentName,
+  period: AuditPeriod = 'Q3',
+  manualImpactScore?: number
+): DepartmentMetrics {
+  // STRICT RESPONSIBILITY: Objective belongs ONLY to its responsible primaryDepartment
+  const deptObjectives = objectives.filter(
+    (obj) => obj.primaryDepartment === department
+  );
+
+  const totalObjectives = deptObjectives.length;
+  if (totalObjectives === 0) {
+    const impacto = manualImpactScore !== undefined ? manualImpactScore : 0;
+    return {
+      department,
+      totalObjectives: 0,
+      totalBinaryAchieved: 0,
+      binaryPercentage: 0,
+      porComecarCount: 0,
+      emExecucaoCount: 0,
+      retaFinalCount: 0,
+      atingidoCount: 0,
+      expectativasSuperadasCount: 0,
+      sharedTotal: 0,
+      sharedAchieved: 0,
+      sharedPercentage: 0,
+      nonBinaryProgress: 0,
+      progressoInterno: 0,
+      impactoInterdepartamental: impacto,
+      quadrant: 'Iniciante',
+      avgFormatScore: 0,
+      avgContentScore: 0,
+      avgFinalDocScore: 0
+    };
+  }
+
+  let totalBinaryAchieved = 0;
+  let porComecarCount = 0;
+  let emExecucaoCount = 0;
+  let retaFinalCount = 0;
+  let atingidoCount = 0;
+  let expectativasSuperadasCount = 0;
+
+  let sharedTotal = 0;
+  let sharedAchieved = 0;
+
+  let sumNonBinaryPercentage = 0;
+  let totalDocFormattingScoreSum = 0;
+  let totalDocFormattingCount = 0;
+  let totalDocContentScoreSum = 0;
+  let totalDocContentCount = 0;
+  let totalFinalDocScoreSum = 0;
+  let totalFinalDocCount = 0;
+
+  deptObjectives.forEach((obj) => {
+    const globalPct = getGlobalProgressPct(obj, period);
+
+    sumNonBinaryPercentage += globalPct;
+
+    // Status counting based on global YTD progress
+    if (globalPct >= 100) {
+      atingidoCount++;
+      totalBinaryAchieved++;
+    } else if (globalPct >= 70) {
+      retaFinalCount++;
+    } else if (globalPct > 0) {
+      emExecucaoCount++;
+    } else {
+      porComecarCount++;
+    }
+
+    // Shared objectives check
+    if (obj.sharedDepartments && obj.sharedDepartments.length > 0) {
+      sharedTotal++;
+      if (globalPct >= 100) sharedAchieved++;
+    }
+
+    // Check evidence formatting/content scores if evaluated for this period
+    const sub = obj.submissions?.[period];
+    if (sub && sub.formattingEvaluation) {
+      totalDocFormattingScoreSum += sub.formattingEvaluation.score;
+      totalDocFormattingCount++;
+    }
+    if (sub && sub.contentEvaluation && sub.isSampledForContent) {
+      totalDocContentScoreSum += sub.contentEvaluation.score;
+      totalDocContentCount++;
+    }
+    if (sub && sub.finalDocumentScore !== undefined) {
+      totalFinalDocScoreSum += sub.finalDocumentScore;
+      totalFinalDocCount++;
+    }
+  });
+
+  const binaryPercentage = Math.round((totalBinaryAchieved / totalObjectives) * 100);
+  const sharedPercentage = sharedTotal > 0 ? Math.round((sharedAchieved / sharedTotal) * 100) : 0;
+  const nonBinaryProgress = Math.round(sumNonBinaryPercentage / totalObjectives);
+
+  const progressoInterno = nonBinaryProgress;
+  const impactoInterdepartamental =
+    manualImpactScore !== undefined
+      ? manualImpactScore
+      : (sharedTotal > 0 ? Math.round((sharedAchieved / sharedTotal) * 100) : Math.round(nonBinaryProgress * 0.7));
+
+  let quadrant: 'Campeão' | 'Aventureiro' | 'Iniciante' | 'Caminhante' = 'Iniciante';
+  if (progressoInterno >= 50 && impactoInterdepartamental >= 50) {
+    quadrant = 'Campeão'; // 1º Quadrante
+  } else if (progressoInterno < 50 && impactoInterdepartamental >= 50) {
+    quadrant = 'Aventureiro'; // 2º Quadrante
+  } else if (progressoInterno < 50 && impactoInterdepartamental < 50) {
+    quadrant = 'Iniciante'; // 3º Quadrante
+  } else {
+    quadrant = 'Caminhante'; // 4º Quadrante (progressoInterno >= 50 && impactoInterdepartamental < 50)
+  }
+
+  return {
+    department,
+    totalObjectives,
+    totalBinaryAchieved,
+    binaryPercentage,
+    porComecarCount,
+    emExecucaoCount,
+    retaFinalCount,
+    atingidoCount,
+    expectativasSuperadasCount,
+    sharedTotal,
+    sharedAchieved,
+    sharedPercentage,
+    nonBinaryProgress,
+    progressoInterno,
+    impactoInterdepartamental,
+    quadrant,
+    avgFormatScore: totalDocFormattingCount > 0 ? Math.round(totalDocFormattingScoreSum / totalDocFormattingCount) : 0,
+    avgContentScore: totalDocContentCount > 0 ? Math.round(totalDocContentScoreSum / totalDocContentCount) : 0,
+    avgFinalDocScore: totalFinalDocCount > 0 ? Math.round(totalFinalDocScoreSum / totalFinalDocCount) : 0
+  };
+}
