@@ -21,6 +21,7 @@ import { ConsolidatedDashboard } from './components/ConsolidatedDashboard';
 import { EditorView } from './components/EditorView';
 import { RotateCcw, AlertTriangle, X, Check } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 export default function App() {
   // Objectives and Quadrimestres State (Single source of truth synced with Backend)
@@ -712,8 +713,9 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Vercel Web Analytics */}
+      {/* Vercel Web Analytics & Speed Insights */}
       <Analytics />
+      <SpeedInsights />
 
     </div>
   );
