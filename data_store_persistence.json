@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-08-25T18:27:27.387Z",
+  "updatedAt": "2026-08-25T18:34:40.217Z",
   "quadrimestres": [
     {
       "period": "Q1",
@@ -14,8 +14,7 @@
     {
       "period": "Q3",
       "label": "3.º Quadrimestre",
-      "locked": false,
-      "submissionsLocked": true
+      "locked": false
     },
     {
       "period": "Final",
@@ -1918,27 +1917,7 @@
       "sharedDepartments": [
         "Sales & Commercial"
       ],
-      "submissions": {
-        "Q3": {
-          "id": "SUB_1787682447365_A.2.1.1.3.",
-          "objectiveId": "A.2.1.1.3.",
-          "period": "Q3",
-          "department": "Quality Management",
-          "evidenceLink": "https://docs.google.com/test-evidence-link",
-          "notes": "Evidência submetida com sucesso no teste end-to-end",
-          "submittedAt": "2026-08-25T18:27:27.365Z",
-          "submittedBy": "Auditado",
-          "submissionType": "Documento Elegível",
-          "formattingEvaluation": {
-            "isLocked": true,
-            "score": 0,
-            "subScores": {}
-          },
-          "finalDocumentScore": 0,
-          "status": "Não Conforme",
-          "isLocked": true
-        }
-      },
+      "submissions": {},
       "status": "Por Começar",
       "esforço": 5,
       "impacto": 5,

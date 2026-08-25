@@ -673,13 +673,12 @@ export const EditorView: React.FC<EditorViewProps> = ({
           <div className="bg-white p-6 border border-slate-200 rounded-2xl shadow-sm space-y-6">
             <div className="border-b pb-3">
               <span className="text-xs font-bold text-[#ff6ef6] uppercase tracking-widest block">
-                IMPORTAÇÃO INTELIGENTE DE DADOS
+                IMPORTAÇÃO DE DADOS
               </span>
               <h3 className="text-lg font-black uppercase text-[#151e33] mt-0.5">
                 Upload de Folha de Cálculo (.xlsx, .xls, .csv)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                O sistema identifica automaticamente o formato do ficheiro. Após a análise, escolhe se pretendes substituir a base de dados ou fazer merge/atualização inteligente.
               </p>
             </div>
 
