@@ -20,6 +20,7 @@ import { AuditorView } from './components/AuditorView';
 import { ConsolidatedDashboard } from './components/ConsolidatedDashboard';
 import { EditorView } from './components/EditorView';
 import { RotateCcw, AlertTriangle, X, Check } from 'lucide-react';
+import { Analytics } from '@vercel/analytics/react';
 
 export default function App() {
   // Objectives and Quadrimestres State (Single source of truth synced with Backend)
@@ -710,6 +711,9 @@ export default function App() {
           <span>&copy; 2026 Todos os direitos reservados.</span>
         </div>
       </footer>
+
+      {/* Vercel Web Analytics */}
+      <Analytics />
 
     </div>
   );
