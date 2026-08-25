@@ -1,4 +1,4 @@
-import masterHandler from '../api/index.ts';
+import masterHandler from '../api/index.js';
 
 function createMockReqRes(method, url, body, headers = {}) {
   const req = {

@@ -23105,7 +23105,7 @@ async function handleApiRequest(req, res) {
   return true;
 }
 
-// api/index.ts
+// src/server/serverlessHandler.ts
 var isInitialized2 = false;
 async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");

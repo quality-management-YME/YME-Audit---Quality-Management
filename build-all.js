@@ -8,7 +8,7 @@ async function buildAll() {
 
   console.log('2. Bundling Serverless Function with esbuild...');
   await esbuildBuild({
-    entryPoints: ['./api/index.ts'],
+    entryPoints: ['./src/server/serverlessHandler.ts'],
     bundle: true,
     platform: 'node',
     target: 'node20',
