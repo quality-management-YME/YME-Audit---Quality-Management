@@ -30,7 +30,14 @@ export async function loginApi(
       body: JSON.stringify({ role, password, department, period })
     });
 
-    const data = await res.json();
+    const text = await res.text();
+    let data: any = {};
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text || `HTTP ${res.status} ${res.statusText}` };
+    }
+
     if (!res.ok || !data.success) {
       return { success: false, error: data.error || 'Credenciais inválidas.' };
     }
@@ -40,7 +47,8 @@ export async function loginApi(
     }
     return { success: true, session: data.session };
   } catch (err: any) {
-    return { success: false, error: 'Falha na comunicação com o servidor de autenticação.' };
+    console.error('Login network error:', err);
+    return { success: false, error: 'Falha na comunicação com o servidor de autenticação (' + (err.message || 'Erro de rede') + ').' };
   }
 }
 

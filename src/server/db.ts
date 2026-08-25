@@ -1,7 +1,7 @@
-import { Pool } from 'pg';
-import { neonConfig } from '@neondatabase/serverless';
+import pg from 'pg';
+const { Pool } = pg;
 
-let pool: Pool | null = null;
+let pool: any = null;
 let isInitialized = false;
 
 /**
@@ -15,20 +15,13 @@ export function isDatabaseConfigured(): boolean {
 /**
  * Gets or initializes the PostgreSQL connection pool
  */
-export function getDbPool(): Pool | null {
+export function getDbPool(): any {
   if (!isDatabaseConfigured()) {
     return null;
   }
 
   if (!pool) {
     const connectionString = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || '').trim();
-    
-    // If Neon serverless, configure fetch/ws support if needed
-    if (connectionString.includes('neon.tech') && typeof WebSocket === 'undefined') {
-      try {
-        neonConfig.webSocketConstructor = undefined;
-      } catch {}
-    }
 
     pool = new Pool({
       connectionString,
