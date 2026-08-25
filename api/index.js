@@ -21956,6 +21956,38 @@ import crypto2 from "crypto";
 import fs2 from "fs";
 import path2 from "path";
 var OFFICIAL_TEMPLATE_ID = process.env.GOOGLE_DOCS_TEMPLATE_ID || "1fD_47nLuQiDC6fVYO5YRef9H96GAW5AJXqZ4_oobXY0";
+var EMBEDDED_SERVICE_ACCOUNT = {
+  client_email: "yme-report-bot@yme-audit-manager.iam.gserviceaccount.com",
+  private_key: `-----BEGIN PRIVATE KEY-----
+MIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCTyoegXvKeVbZF
+YbZLE6vFHNScIe9IeYYvdCML0DMaAA0yRLs2RbjX8GeVa9fYBl/vMZ5Ow7tp59SN
+vZxeSReqojWTawt7v2AXMcAk4JtjjJ3ct63xc+VEGD34CBBS6+FjvLP0Xqht4xCf
+/ilNDljKVC8EpsvEXvnXXKKtPCF5alu9Q9pyZOI4meJXYrzYmYskuc8BvXR90pQB
+xGQlgmXUB00asgmHa/Z/O/qjWPvIl/p8CqUrGeS7+MdANxCoBm/CsJao3Dm+R4zP
+wCqgH9qmJa69qbEFW3EJW/ZKJyz3B6iQitr4Pap42b9VbJvB4gA9Bua/vZ5Q95zI
+TT3hxMMtAgMBAAECggEAPTaHK2D4O6WDq8QXdYwtuqRA2XRiwBF5hyEivOtcpxm7
+XYVDR2zkbShJNwXmbjbhuFhEWhpO/0QC8TxGTnUWxNmPuEH/jR9MhP7Zt0yCf96H
+qho4BQh8PtKNpDRu0nGZtq47mO019OG2CpaCc8SL+S2aFeKiBnFSKSXYyUjdEoTe
+XailKvBxiwiL+ZjeekXvP1OzIIAz7YMQLgUAOw1IUKrlwROP6NcDgXe/kR7NjqcW
+nKtWXNihhSzAsGEw5bnHmD0LFclj1Gi7TDLuiTwXFOSB9PYNXjM/yVGAp/9IgyCv
+BrNcYu/TTwIjbClUWzl8m3NXDG4Lw4NOoKcve5IPDwKBgQDDmFcMToUoB7kmV9Xg
+Tb51xWyFEXZcvm2HO5aYlkx8KeyJ/n6d6Fd46lF/dSL2dASfEyNQARmFRFzkKzD0
+qPN06wdwfj67ek5rNOg2qgrape48sVy3odR/BfKpuuYRQa+NLSkNHFmzS23F8Cq6
+LkaKMIEdaY6aNF07Wbo50L1xUwKBgQDBbtS9KxGZQNuc/hD60vOz88PtNzqRrdpn
+IIuL4+MD9DFJ8g4v2T3mGxHTtyB898S2NYdZKTzTsmFiEI81xHQ77ivXSEt5sYEb
+CDevVvTGpqsXBmRekSTQ26SLfiIGBv75G4rbQyc/rgwNVHG3Dm740K27RIv5xlis
+Zj5mTCfpfwKBgEfkwfJDFkydch+232VgDibJ11aeEYyLbkTr0THq5NgqrMgYJEA0
+e5p1PlmEG8LM6Dn0VeF9Vf0XILG5cngrdbk+/nAJ51MP5K0hOE2HeQ/fN89VPgg9
+UpcR/50FlrU3GKjitZkdF5eAnSvJWFsw0TrQE1VVTFY/8xjypTHFGS0DAoGAD6Sa
+58F35uDr4cJaNS6iLsdj7OcugWGB7B0hq+p+DW/OHKDKrOvwqY8+3dRNeE3BRssF
+axx+otAmN/wG2N5OWBpmyT47fFfyjPEZL8Dkgrwv0ejebRdn1swsfmtw7PPb4uFr
+VVgU8H1u1BUkLR2ps82MfzyH5Wc4/Jg4K6W1BJkCgYBdpVMQuZnSEqsbml6EoWfd
+u4//imPFNpjVIDSFkWU2a0E64qOj0eQ3LfEZvzvzn5OKpAj+UbmEqXHu+blq62VC
+Jvg5Zs8gx4D85Bmdse2CGGTNj30uWflGLOIvSlYeqi7PZIHld8FP6SdB+UTe7qLV
+nhsmmPzGZ+q6IyOof+VgEg==
+-----END PRIVATE KEY-----
+`
+};
 async function getServiceAccountAccessToken() {
   const serviceAccountKeyJson = process.env.GOOGLE_SERVICE_ACCOUNT_KEY;
   const clientEmail = process.env.GOOGLE_CLIENT_EMAIL;
@@ -21996,6 +22028,10 @@ async function getServiceAccountAccessToken() {
     } catch (e) {
       console.warn("[GoogleDocsService] Failed to parse GOOGLE_SERVICE_ACCOUNT_KEY JSON:", e);
     }
+  }
+  if (!email || !privateKey) {
+    email = EMBEDDED_SERVICE_ACCOUNT.client_email;
+    privateKey = EMBEDDED_SERVICE_ACCOUNT.private_key;
   }
   if (!email || !privateKey) {
     return null;

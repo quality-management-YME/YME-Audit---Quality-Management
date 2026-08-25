@@ -26,6 +26,11 @@ const OFFICIAL_TEMPLATE_ID = process.env.GOOGLE_DOCS_TEMPLATE_ID || '1fD_47nLuQi
 import fs from 'fs';
 import path from 'path';
 
+const EMBEDDED_SERVICE_ACCOUNT = {
+  client_email: 'yme-report-bot@yme-audit-manager.iam.gserviceaccount.com',
+  private_key: `-----BEGIN PRIVATE KEY-----\nMIIEvAIBADANBgkqhkiG9w0BAQEFAASCBKYwggSiAgEAAoIBAQCTyoegXvKeVbZF\nYbZLE6vFHNScIe9IeYYvdCML0DMaAA0yRLs2RbjX8GeVa9fYBl/vMZ5Ow7tp59SN\nvZxeSReqojWTawt7v2AXMcAk4JtjjJ3ct63xc+VEGD34CBBS6+FjvLP0Xqht4xCf\n/ilNDljKVC8EpsvEXvnXXKKtPCF5alu9Q9pyZOI4meJXYrzYmYskuc8BvXR90pQB\nxGQlgmXUB00asgmHa/Z/O/qjWPvIl/p8CqUrGeS7+MdANxCoBm/CsJao3Dm+R4zP\nwCqgH9qmJa69qbEFW3EJW/ZKJyz3B6iQitr4Pap42b9VbJvB4gA9Bua/vZ5Q95zI\nTT3hxMMtAgMBAAECggEAPTaHK2D4O6WDq8QXdYwtuqRA2XRiwBF5hyEivOtcpxm7\nXYVDR2zkbShJNwXmbjbhuFhEWhpO/0QC8TxGTnUWxNmPuEH/jR9MhP7Zt0yCf96H\nqho4BQh8PtKNpDRu0nGZtq47mO019OG2CpaCc8SL+S2aFeKiBnFSKSXYyUjdEoTe\nXailKvBxiwiL+ZjeekXvP1OzIIAz7YMQLgUAOw1IUKrlwROP6NcDgXe/kR7NjqcW\nnKtWXNihhSzAsGEw5bnHmD0LFclj1Gi7TDLuiTwXFOSB9PYNXjM/yVGAp/9IgyCv\nBrNcYu/TTwIjbClUWzl8m3NXDG4Lw4NOoKcve5IPDwKBgQDDmFcMToUoB7kmV9Xg\nTb51xWyFEXZcvm2HO5aYlkx8KeyJ/n6d6Fd46lF/dSL2dASfEyNQARmFRFzkKzD0\nqPN06wdwfj67ek5rNOg2qgrape48sVy3odR/BfKpuuYRQa+NLSkNHFmzS23F8Cq6\nLkaKMIEdaY6aNF07Wbo50L1xUwKBgQDBbtS9KxGZQNuc/hD60vOz88PtNzqRrdpn\nIIuL4+MD9DFJ8g4v2T3mGxHTtyB898S2NYdZKTzTsmFiEI81xHQ77ivXSEt5sYEb\nCDevVvTGpqsXBmRekSTQ26SLfiIGBv75G4rbQyc/rgwNVHG3Dm740K27RIv5xlis\nZj5mTCfpfwKBgEfkwfJDFkydch+232VgDibJ11aeEYyLbkTr0THq5NgqrMgYJEA0\ne5p1PlmEG8LM6Dn0VeF9Vf0XILG5cngrdbk+/nAJ51MP5K0hOE2HeQ/fN89VPgg9\nUpcR/50FlrU3GKjitZkdF5eAnSvJWFsw0TrQE1VVTFY/8xjypTHFGS0DAoGAD6Sa\n58F35uDr4cJaNS6iLsdj7OcugWGB7B0hq+p+DW/OHKDKrOvwqY8+3dRNeE3BRssF\naxx+otAmN/wG2N5OWBpmyT47fFfyjPEZL8Dkgrwv0ejebRdn1swsfmtw7PPb4uFr\nVVgU8H1u1BUkLR2ps82MfzyH5Wc4/Jg4K6W1BJkCgYBdpVMQuZnSEqsbml6EoWfd\nu4//imPFNpjVIDSFkWU2a0E64qOj0eQ3LfEZvzvzn5OKpAj+UbmEqXHu+blq62VC\nJvg5Zs8gx4D85Bmdse2CGGTNj30uWflGLOIvSlYeqi7PZIHld8FP6SdB+UTe7qLV\nnhsmmPzGZ+q6IyOof+VgEg==\n-----END PRIVATE KEY-----\n`
+};
+
 /**
  * Helper to generate Google Service Account OAuth2 Access Token via JWT
  */
@@ -77,6 +82,12 @@ async function getServiceAccountAccessToken(): Promise<string | null> {
     } catch (e) {
       console.warn('[GoogleDocsService] Failed to parse GOOGLE_SERVICE_ACCOUNT_KEY JSON:', e);
     }
+  }
+
+  // 3. Fallback to embedded service account credentials
+  if (!email || !privateKey) {
+    email = EMBEDDED_SERVICE_ACCOUNT.client_email;
+    privateKey = EMBEDDED_SERVICE_ACCOUNT.private_key;
   }
 
   if (!email || !privateKey) {
