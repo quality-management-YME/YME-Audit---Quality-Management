@@ -24,7 +24,7 @@ function createMockReqRes(method, url, body, headers = {}) {
 
 async function runTests() {
   console.log('====================================================');
-  console.log('🧪 TESTE COMPLETO VIA MASTER SERVERLESS ENTRY POINT');
+  console.log('🧪 TESTE COMPLETO: VERCEL REWRITES & DIRECT ROUTES');
   console.log('====================================================\n');
 
   let passed = 0;
@@ -40,14 +40,19 @@ async function runTests() {
     }
   }
 
-  // 1. Login as Editor
-  console.log('--- 1. Autenticação (Editor, Auditado, Auditor) ---');
-  let { req, res } = createMockReqRes('POST', '/api/auth/login', { role: 'Editor', password: 'admin' });
+  // 1. Login with Vercel Rewrite URL (/api/index.ts?__path=auth/login)
+  console.log('--- 1. Autenticação via Vercel Rewrite Engine ---');
+  let { req, res } = createMockReqRes(
+    'POST',
+    '/api/index.ts?__path=auth/login',
+    { role: 'Editor', password: 'admin' },
+    { 'x-matched-path': '/api/index.ts' }
+  );
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Login Editor com sucesso');
+  assert(res.statusCode === 200 && res.body.success, 'Login Editor com Vercel Rewrite Query (__path=auth/login) bem-sucedido');
   const editorToken = res.body.session.token;
 
-  // 2. Login as Auditado (Quality Management)
+  // 2. Login as Auditado via Direct Route
   ({ req, res } = createMockReqRes('POST', '/api/auth/login', {
     role: 'Auditado',
     department: 'Quality Management',
@@ -55,28 +60,33 @@ async function runTests() {
     password: 'ao'
   }));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Login Auditado com sucesso');
+  assert(res.statusCode === 200 && res.body.success, 'Login Auditado direto bem-sucedido');
   const auditadoToken = res.body.session.token;
 
-  // 3. Verify Session
-  ({ req, res } = createMockReqRes('GET', '/api/auth/session', null, { authorization: `Bearer ${auditadoToken}` }));
+  // 3. Verify Session via Vercel Rewrite
+  ({ req, res } = createMockReqRes(
+    'GET',
+    '/api/index.ts?__path=auth/session',
+    null,
+    { authorization: `Bearer ${auditadoToken}`, 'x-matched-path': '/api/index.ts' }
+  ));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success && res.body.session.role === 'Auditado', 'Sessão verificada com sucesso');
+  assert(res.statusCode === 200 && res.body.success && res.body.session.role === 'Auditado', 'Sessão verificada via Vercel rewrite');
 
   // 4. Reset All Data (Editor)
   console.log('\n--- 2. Restauração de Dados no Editor ---');
-  ({ req, res } = createMockReqRes('POST', '/api/data/reset-all', { mode: 'reset_audits' }, { authorization: `Bearer ${editorToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=data/reset-all', { mode: 'reset_audits' }, { authorization: `Bearer ${editorToken}` }));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Editor reset-all executa com sucesso e devolve JSON válido');
+  assert(res.statusCode === 200 && res.body.success, 'Editor reset-all via Vercel rewrite devolve JSON válido');
 
   // 5. Reset Audit (Editor)
-  ({ req, res } = createMockReqRes('POST', '/api/data/reset-audit', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${editorToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=data/reset-audit', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${editorToken}` }));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Editor reset-audit executa com sucesso');
+  assert(res.statusCode === 200 && res.body.success, 'Editor reset-audit via Vercel rewrite executa com sucesso');
 
   // 6. Get Objectives
   console.log('\n--- 3. Carregamento de Objetivos ---');
-  ({ req, res } = createMockReqRes('GET', '/api/objectives', null, { authorization: `Bearer ${auditadoToken}` }));
+  ({ req, res } = createMockReqRes('GET', '/api/index.ts?__path=objectives', null, { authorization: `Bearer ${auditadoToken}` }));
   await masterHandler(req, res);
   assert(res.statusCode === 200 && Array.isArray(res.body.objectives) && res.body.objectives.length > 0, `Carregados ${res.body.objectives?.length} objetivos`);
   const targetObj = res.body.objectives[0];
@@ -95,9 +105,9 @@ async function runTests() {
       }
     ]
   };
-  ({ req, res } = createMockReqRes('POST', '/api/submissions/batch', batchPayload, { authorization: `Bearer ${auditadoToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=submissions/batch', batchPayload, { authorization: `Bearer ${auditadoToken}` }));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Submissão de evidências em lote bem-sucedida');
+  assert(res.statusCode === 200 && res.body.success, 'Submissão de evidências em lote via Vercel rewrite bem-sucedida');
 
   // 8. Auditor checks objectives and sees submitted evidence
   console.log('\n--- 5. Visualização e Avaliação (Auditor) ---');
@@ -110,7 +120,7 @@ async function runTests() {
   await masterHandler(req, res);
   const auditorToken = res.body.session.token;
 
-  ({ req, res } = createMockReqRes('GET', '/api/objectives', null, { authorization: `Bearer ${auditorToken}` }));
+  ({ req, res } = createMockReqRes('GET', '/api/index.ts?__path=objectives', null, { authorization: `Bearer ${auditorToken}` }));
   await masterHandler(req, res);
   const verifiedObj = res.body.objectives.find((o) => o.id === targetObj.id);
   assert(
@@ -121,7 +131,7 @@ async function runTests() {
   // 9. Auditor Evaluates Document/Activity
   ({ req, res } = createMockReqRes(
     'POST',
-    '/api/audits/evaluate',
+    '/api/index.ts?__path=audits/evaluate',
     {
       objectiveId: targetObj.id,
       period: 'Q3',
@@ -138,28 +148,28 @@ async function runTests() {
     { authorization: `Bearer ${auditorToken}` }
   ));
   await masterHandler(req, res);
-  assert(res.statusCode === 200 && res.body.success, 'Auditor avalia objetivo com sucesso');
+  assert(res.statusCode === 200 && res.body.success, 'Auditor avalia objetivo com sucesso via Vercel rewrite');
 
   // 10. Auditor Locks Submissions for Period
   console.log('\n--- 6. Bloqueio, Conclusão e Relatório ---');
-  ({ req, res } = createMockReqRes('POST', '/api/audits/lock-submissions', { period: 'Q3', locked: true }, { authorization: `Bearer ${auditorToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=audits/lock-submissions', { period: 'Q3', locked: true }, { authorization: `Bearer ${auditorToken}` }));
   await masterHandler(req, res);
   assert(res.statusCode === 200 && res.body.success, 'Auditor bloqueia novas submissões do quadrimestre');
 
   // 11. Auditor Concludes Audit
-  ({ req, res } = createMockReqRes('POST', '/api/audits/conclude', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${auditorToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=audits/conclude', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${auditorToken}` }));
   await masterHandler(req, res);
   assert(res.statusCode === 200 && res.body.success, 'Auditor conclui auditoria com sucesso');
 
   // 12. Auditor Reopens Audit
-  ({ req, res } = createMockReqRes('POST', '/api/audits/reopen', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${auditorToken}` }));
+  ({ req, res } = createMockReqRes('POST', '/api/index.ts?__path=audits/reopen', { department: 'Quality Management', period: 'Q3' }, { authorization: `Bearer ${auditorToken}` }));
   await masterHandler(req, res);
   assert(res.statusCode === 200 && res.body.success, 'Auditor reabre auditoria com sucesso');
 
   // 13. Generate Report Endpoint (Google Docs / HTML Fallback)
   ({ req, res } = createMockReqRes(
     'POST',
-    '/api/reports/generate-google-doc',
+    '/api/index.ts?__path=reports/generate-google-doc',
     {
       department: 'Quality Management',
       period: 'Q3',

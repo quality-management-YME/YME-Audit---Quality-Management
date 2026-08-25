@@ -88,14 +88,52 @@ function isPeriodLocked(period?: string): boolean {
 }
 
 /**
+ * Extracts normalized API route path from request across Vercel rewrites, proxies, and Express
+ */
+export function extractApiRoute(req: any): string {
+  // 1. Check if rewritten with __path query parameter
+  try {
+    const rawReqUrl = req.url || '';
+    if (rawReqUrl.includes('__path=')) {
+      const parsed = new URL(rawReqUrl, 'http://localhost');
+      const customPath = parsed.searchParams.get('__path');
+      if (customPath) {
+        return '/api/' + customPath.replace(/^\/+/, '');
+      }
+    }
+  } catch {}
+
+  // 2. Check query object (e.g. from serverless frameworks)
+  if (req.query?.__path) {
+    return '/api/' + String(req.query.__path).replace(/^\/+/, '');
+  }
+
+  // 3. Check Vercel original path headers
+  const vercelOriginal = req.headers?.['x-vercel-original-path'] || req.headers?.['x-original-uri'];
+  if (vercelOriginal && vercelOriginal.startsWith('/api')) {
+    return vercelOriginal.split('?')[0];
+  }
+
+  // 4. Check raw req.url
+  let rawUrl = (req.url || '').split('?')[0];
+  if (rawUrl === '/api/index.ts' || rawUrl === '/api/index') {
+    const matched = req.headers?.['x-matched-path'] || req.headers?.['x-vercel-matched-path'];
+    if (matched && matched !== '/api/index.ts' && matched !== '/api/index' && matched.startsWith('/api')) {
+      return matched.split('?')[0];
+    }
+  }
+
+  if (!rawUrl.startsWith('/api') && rawUrl.startsWith('/')) {
+    rawUrl = '/api' + rawUrl;
+  }
+  return rawUrl;
+}
+
+/**
  * Handle incoming API requests in a unified manner
  */
 export async function handleApiRequest(req: any, res: any): Promise<boolean> {
-  const rawUrl = req.headers?.['x-matched-path'] || req.url || '';
-  let url = rawUrl.split('?')[0];
-  if (!url.startsWith('/api') && url.startsWith('/')) {
-    url = '/api' + url;
-  }
+  const url = extractApiRoute(req);
   const method = req.method;
 
   if (!url.startsWith('/api/') && url !== '/api') {
