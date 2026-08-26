@@ -362,7 +362,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
               <a
                 href={generatedDocUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-emerald-700 underline font-bold hover:text-emerald-900 flex items-center gap-1 shrink-0"
               >
                 <span>Ver na Drive</span>

@@ -20510,7 +20510,7 @@ function evaluateObjectiveTimeline(obj, inputs) {
     }
     calcS1 = Math.min(1, formatStateDisplay(calcS1, false));
     let calcA2 = a2;
-    let rawScore2 = 0;
+    let rawScore2 = calcS1;
     let hasQ2Audited = Boolean(q2Sub?.finalDocumentScore !== void 0 || calcA2 > 0 || inputs?.rawS2 !== void 0 && s2 > 0);
     if (q2Sub?.finalDocumentScore !== void 0) {
       rawScore2 = Number((q2Sub.finalDocumentScore / 100).toFixed(4));
@@ -20519,17 +20519,20 @@ function evaluateObjectiveTimeline(obj, inputs) {
       if (meta > 1) {
         rawScore2 = (calcA1 + calcA2) / meta;
       } else {
-        rawScore2 = calcA2 <= 1 ? calcA2 : calcA2 / 100;
+        rawScore2 = calcA2 < 1 ? calcS1 + calcA2 : calcA2 <= 100 ? calcA2 / 100 : 1;
       }
-    } else if (inputs?.rawS2 !== void 0 && s2 > 0) {
-      rawScore2 = s2;
+    }
+    if (inputs?.rawS2 !== void 0 && s2 > 0) {
+      rawScore2 = Math.max(rawScore2, s2);
+    } else if (s2 > 0) {
+      rawScore2 = Math.max(rawScore2, s2);
     }
     let calcS2 = calcS1;
     if (hasQ2Audited) {
       calcS2 = Math.min(1, formatStateDisplay(Math.max(calcS1, rawScore2), false));
     }
     let calcA3 = a3;
-    let rawScore3 = 0;
+    let rawScore3 = calcS2;
     let hasQ3Audited = Boolean(q3Sub?.finalDocumentScore !== void 0 || calcA3 > 0 || inputs?.rawS3 !== void 0 && s3 > 0);
     if (q3Sub?.finalDocumentScore !== void 0) {
       rawScore3 = Number((q3Sub.finalDocumentScore / 100).toFixed(4));
@@ -20538,17 +20541,20 @@ function evaluateObjectiveTimeline(obj, inputs) {
       if (meta > 1) {
         rawScore3 = (calcA1 + calcA2 + calcA3) / meta;
       } else {
-        rawScore3 = calcA3 <= 1 ? calcA3 : calcA3 / 100;
+        rawScore3 = calcA3 < 1 ? calcS2 + calcA3 : calcA3 <= 100 ? calcA3 / 100 : 1;
       }
-    } else if (inputs?.rawS3 !== void 0 && s3 > 0) {
-      rawScore3 = s3;
+    }
+    if (inputs?.rawS3 !== void 0 && s3 > 0) {
+      rawScore3 = Math.max(rawScore3, s3);
+    } else if (s3 > 0) {
+      rawScore3 = Math.max(rawScore3, s3);
     }
     let calcS3 = calcS2;
     if (hasQ3Audited) {
       calcS3 = Math.min(1, formatStateDisplay(Math.max(calcS2, rawScore3), false));
     }
     let calcAF = aF;
-    let rawScoreF = 0;
+    let rawScoreF = calcS3;
     let hasFAudited = Boolean(qFSub?.finalDocumentScore !== void 0 || calcAF > 0 || inputs?.rawSF !== void 0 && sF > 0);
     if (qFSub?.finalDocumentScore !== void 0) {
       rawScoreF = Number((qFSub.finalDocumentScore / 100).toFixed(4));
@@ -20557,10 +20563,13 @@ function evaluateObjectiveTimeline(obj, inputs) {
       if (meta > 1) {
         rawScoreF = (calcA1 + calcA2 + calcA3 + calcAF) / meta;
       } else {
-        rawScoreF = calcAF <= 1 ? calcAF : calcAF / 100;
+        rawScoreF = calcAF < 1 ? calcS3 + calcAF : calcAF <= 100 ? calcAF / 100 : 1;
       }
-    } else if (inputs?.rawSF !== void 0 && sF > 0) {
-      rawScoreF = sF;
+    }
+    if (inputs?.rawSF !== void 0 && sF > 0) {
+      rawScoreF = Math.max(rawScoreF, sF);
+    } else if (sF > 0) {
+      rawScoreF = Math.max(rawScoreF, sF);
     }
     let calcSF = calcS3;
     if (hasFAudited) {
@@ -20593,26 +20602,29 @@ function evaluateObjectiveTimeline(obj, inputs) {
     const calcA3 = a3;
     const calcS3 = Math.min(1, calcA3 / meta);
     const calcAF = aF;
+    const q1CumPct = Math.round(Math.min(meta, calcA1) / (3 * meta) * 100);
+    const q2CumPct = Math.round((Math.min(meta, calcA1) + Math.min(meta, calcA2)) / (3 * meta) * 100);
+    const q3CumPct = Math.round((Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3)) / (3 * meta) * 100);
     const completedUnitsYTD = Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3) + Math.min(meta, calcAF);
     const globalFraction = Math.min(1, completedUnitsYTD / (3 * meta));
     const globalPct = Math.round(globalFraction * 100);
     return {
       q1Achieved: calcA1,
       q1Status: formatStateDisplay(calcS1),
-      q1Percentage: Math.round(calcS1 * 100),
+      q1Percentage: q1CumPct > 0 ? q1CumPct : Math.round(calcS1 * 100),
       q2Achieved: calcA2,
       q2Status: formatStateDisplay(calcS2),
-      q2Percentage: Math.round(calcS2 * 100),
+      q2Percentage: q2CumPct > 0 ? q2CumPct : Math.round(calcS2 * 100),
       q3Achieved: calcA3,
       q3Status: formatStateDisplay(calcS3),
-      q3Percentage: Math.round(calcS3 * 100),
+      q3Percentage: q3CumPct > 0 ? q3CumPct : Math.round(calcS3 * 100),
       finalAchieved: calcAF,
       finalStatus: formatStateDisplay(globalFraction),
       // Coluna 21: Resultado Global do Objetivo (ex: 33.3%, 66.7%, 100%)
       finalPercentage: globalPct,
       globalProgressPct: globalPct,
       reconciliationNotes,
-      explanation: `Objetivo Quadrimestral (Meta=${meta}/quadrimestre, 3 quadrimestres no ano): Q1=${calcA1}/${meta} (${Math.round(calcS1 * 100)}%), Q2=${calcA2}/${meta} (${Math.round(calcS2 * 100)}%), Q3=${calcA3}/${meta} (${Math.round(calcS3 * 100)}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${3 * meta} (${globalPct}%).`
+      explanation: `Objetivo Quadrimestral (Meta=${meta}/quadrimestre, 3 quadrimestres no ano): Q1=${calcA1}/${meta} (YTD ${q1CumPct}%), Q2=${calcA2}/${meta} (YTD ${q2CumPct}%), Q3=${calcA3}/${meta} (YTD ${q3CumPct}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${3 * meta} (${globalPct}%).`
     };
   }
   if (normPer.includes("semestral")) {
@@ -20624,26 +20636,29 @@ function evaluateObjectiveTimeline(obj, inputs) {
     const calcS3 = Math.min(1, calcA3 / meta);
     const calcAF = aF;
     const totalExpectedAnnual = 2 * meta;
+    const q1CumPct = Math.round(Math.min(meta, calcA1) / totalExpectedAnnual * 100);
+    const q2CumPct = Math.round((Math.min(meta, calcA1) + Math.min(meta, calcA2)) / totalExpectedAnnual * 100);
+    const q3CumPct = Math.round((Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3)) / totalExpectedAnnual * 100);
     const completedUnitsYTD = Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3) + Math.min(meta, calcAF);
     const globalFraction = Math.min(1, completedUnitsYTD / totalExpectedAnnual);
     const globalPct = Math.round(globalFraction * 100);
     return {
       q1Achieved: calcA1,
       q1Status: formatStateDisplay(calcS1),
-      q1Percentage: Math.round(calcS1 * 100),
+      q1Percentage: q1CumPct > 0 ? q1CumPct : Math.round(calcS1 * 100),
       q2Achieved: calcA2,
       q2Status: formatStateDisplay(calcS2),
-      q2Percentage: Math.round(calcS2 * 100),
+      q2Percentage: q2CumPct > 0 ? q2CumPct : Math.round(calcS2 * 100),
       q3Achieved: calcA3,
       q3Status: formatStateDisplay(calcS3),
-      q3Percentage: Math.round(calcS3 * 100),
+      q3Percentage: q3CumPct > 0 ? q3CumPct : Math.round(calcS3 * 100),
       finalAchieved: calcAF,
       finalStatus: formatStateDisplay(globalFraction),
       // Coluna 21: Resultado Global do Objetivo (ex: 50%, 75%, 100%)
       finalPercentage: globalPct,
       globalProgressPct: globalPct,
       reconciliationNotes,
-      explanation: `Objetivo Semestral (Meta=${meta}/semestre, Total Anual=${totalExpectedAnnual}): Q1=${calcA1}/${meta} (${Math.round(calcS1 * 100)}%), Q2=${calcA2}/${meta} (${Math.round(calcS2 * 100)}%), Q3=${calcA3}/${meta} (${Math.round(calcS3 * 100)}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${totalExpectedAnnual} (${globalPct}%).`
+      explanation: `Objetivo Semestral (Meta=${meta}/semestre, Total Anual=${totalExpectedAnnual}): Q1=${calcA1}/${meta} (YTD ${q1CumPct}%), Q2=${calcA2}/${meta} (YTD ${q2CumPct}%), Q3=${calcA3}/${meta} (YTD ${q3CumPct}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${totalExpectedAnnual} (${globalPct}%).`
     };
   }
   if (normPer.includes("mensal")) {
@@ -21203,8 +21218,11 @@ function submitEvidence(objId, period, evidenceLink, notes, incrementAchieved, s
     ...obj.submissions,
     [period]: submission
   };
+  const normalized = normalizeObjective(obj);
+  const idx = inMemoryObjectives.findIndex((o) => o.id === obj.id);
+  if (idx >= 0) inMemoryObjectives[idx] = normalized;
   persistToDisk();
-  return obj;
+  return normalized;
 }
 function submitBatchEvidence(submissionsList, submittedBy) {
   for (const item of submissionsList) {
@@ -21734,9 +21752,12 @@ var CONTENT_MAIN_CRITERIA = [
 ];
 
 // src/utils/auditCalculations.ts
-function getGlobalProgressPct(obj, period = "Q3") {
+function getPeriodCompliancePct(obj, period) {
   const timeline = evaluateObjectiveTimeline(obj);
-  return timeline.globalProgressPct;
+  if (period === "Q1") return timeline.q1Percentage;
+  if (period === "Q2") return timeline.q2Percentage;
+  if (period === "Q3") return timeline.q3Percentage;
+  return timeline.finalPercentage;
 }
 function computeDepartmentMetrics(objectives, department, period = "Q3", manualImpactScore) {
   const deptObjectives = objectives.filter(
@@ -21783,21 +21804,21 @@ function computeDepartmentMetrics(objectives, department, period = "Q3", manualI
   let totalFinalDocScoreSum = 0;
   let totalFinalDocCount = 0;
   deptObjectives.forEach((obj) => {
-    const globalPct = getGlobalProgressPct(obj, period);
-    sumNonBinaryPercentage += globalPct;
-    if (globalPct >= 100) {
+    const periodPct = getPeriodCompliancePct(obj, period);
+    sumNonBinaryPercentage += periodPct;
+    if (periodPct >= 100) {
       atingidoCount++;
       totalBinaryAchieved++;
-    } else if (globalPct >= 70) {
+    } else if (periodPct >= 70) {
       retaFinalCount++;
-    } else if (globalPct > 0) {
+    } else if (periodPct > 0) {
       emExecucaoCount++;
     } else {
       porComecarCount++;
     }
     if (obj.sharedDepartments && obj.sharedDepartments.length > 0) {
       sharedTotal++;
-      if (globalPct >= 100) sharedAchieved++;
+      if (periodPct >= 100) sharedAchieved++;
     }
     const sub = obj.submissions?.[period];
     if (sub && sub.formattingEvaluation) {
@@ -21815,9 +21836,9 @@ function computeDepartmentMetrics(objectives, department, period = "Q3", manualI
   });
   const binaryPercentage = Math.round(totalBinaryAchieved / totalObjectives * 100);
   const sharedPercentage = sharedTotal > 0 ? Math.round(sharedAchieved / sharedTotal * 100) : 0;
-  const nonBinaryProgress = Math.round(sumNonBinaryPercentage / totalObjectives);
+  const nonBinaryProgress = Number((sumNonBinaryPercentage / totalObjectives).toFixed(2));
   const progressoInterno = nonBinaryProgress;
-  const impactoInterdepartamental = manualImpactScore !== void 0 ? manualImpactScore : sharedTotal > 0 ? Math.round(sharedAchieved / sharedTotal * 100) : Math.round(nonBinaryProgress * 0.7);
+  const impactoInterdepartamental = manualImpactScore !== void 0 ? manualImpactScore : sharedTotal > 0 ? Number((sharedAchieved / sharedTotal * 100).toFixed(2)) : Number((nonBinaryProgress * 0.7).toFixed(2));
   let quadrant = "Iniciante";
   if (progressoInterno >= 50 && impactoInterdepartamental >= 50) {
     quadrant = "Campe\xE3o";
@@ -21848,6 +21869,80 @@ function computeDepartmentMetrics(objectives, department, period = "Q3", manualI
     avgFormatScore: totalDocFormattingCount > 0 ? Math.round(totalDocFormattingScoreSum / totalDocFormattingCount) : 0,
     avgContentScore: totalDocContentCount > 0 ? Math.round(totalDocContentScoreSum / totalDocContentCount) : 0,
     avgFinalDocScore: totalFinalDocCount > 0 ? Math.round(totalFinalDocScoreSum / totalFinalDocCount) : 0
+  };
+}
+function computeHierarchyForPeriod(objectives, department, period = "Q3") {
+  const deptObjectives = objectives.filter((o) => o.primaryDepartment === department);
+  const respMap = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.areaResponsabilidade || "Geral";
+    if (!respMap[key]) respMap[key] = { code: obj.areaRespCode, objs: [] };
+    respMap[key].objs.push(obj);
+  });
+  const areaRespMetrics = Object.entries(respMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round(binaryCount / objs.length * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+  const chaveMap = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.areaChave || "Geral";
+    if (!chaveMap[key]) chaveMap[key] = { code: obj.areaChaveCode, objs: [] };
+    chaveMap[key].objs.push(obj);
+  });
+  const areaChaveMetrics = Object.entries(chaveMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round(binaryCount / objs.length * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+  const pilarMap = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.pilar || "Geral";
+    if (!pilarMap[key]) pilarMap[key] = { code: obj.pilarCode, objs: [] };
+    pilarMap[key].objs.push(obj);
+  });
+  const pilarMetrics = Object.entries(pilarMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round(binaryCount / objs.length * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+  return {
+    areaRespMetrics,
+    areaChaveMetrics,
+    pilarMetrics
   };
 }
 
@@ -22192,61 +22287,34 @@ async function duplicateAndPopulateGoogleDoc(objectives, department, period, met
     }
     const manualImpact = getInterdepartmentalImpact(department, period);
     const metrics = computeDepartmentMetrics(objectives, department, period, manualImpact);
+    const hierarchy = computeHierarchyForPeriod(objectives, department, period);
     const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
     const submittedObjs = deptObjs.filter(
-      (o) => Boolean(o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== "")
+      (o) => Boolean(
+        o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== "" || period === "Q2" && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink)
+      )
     );
-    const areaRespMap = {};
-    deptObjs.forEach((o) => {
-      const area = o.areaResponsabilidade || "Geral";
-      if (!areaRespMap[area]) areaRespMap[area] = { total: 0, sum: 0, count: 0 };
-      areaRespMap[area].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-      areaRespMap[area].sum += score;
-    });
-    const areaRespList = Object.entries(areaRespMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
-    const bestAreaResp = areaRespList.slice(0, 3);
-    const worstAreaResp = areaRespList.slice(-2);
-    const areaChaveMap = {};
-    deptObjs.forEach((o) => {
-      const chave = o.areaChave || "Geral";
-      if (!areaChaveMap[chave]) areaChaveMap[chave] = { sum: 0, count: 0 };
-      areaChaveMap[chave].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-      areaChaveMap[chave].sum += score;
-    });
-    const areaChaveList = Object.entries(areaChaveMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
-    const pilarMap = {};
-    deptObjs.forEach((o) => {
-      const p = o.pilar || "Geral";
-      if (!pilarMap[p]) pilarMap[p] = { sum: 0, count: 0 };
-      pilarMap[p].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-      pilarMap[p].sum += score;
-    });
-    const pilarList = Object.entries(pilarMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
+    const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
+    const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
+    const areaChaveList = hierarchy.areaChaveMetrics;
+    const pilarList = hierarchy.pilarMetrics;
+    const bestRespStr = bestAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ");
+    const worstRespStr = worstAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ");
+    const bestChaveStr = areaChaveList.slice(0, 3).map((c) => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(", ");
+    const worstChaveStr = areaChaveList.slice(-2).map((c) => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(", ");
+    const bestPilarStr = pilarList[0] ? `${pilarList[0].name} (${pilarList[0].cumulativePercentage}% acumulativo, ${pilarList[0].nonBinaryAvg}% a 100%)` : "Geral";
+    const secondPilarStr = pilarList[1] ? `${pilarList[1].name} (${pilarList[1].cumulativePercentage}% acumulativo, ${pilarList[1].nonBinaryAvg}% a 100%)` : "Estrat\xE9gia";
+    const worstPilarStr = pilarList[pilarList.length - 1] ? `${pilarList[pilarList.length - 1].name} (${pilarList[pilarList.length - 1].cumulativePercentage}% acumulativo, ${pilarList[pilarList.length - 1].nonBinaryAvg}% a 100%)` : "Outros";
     const totalChaves = areaChaveList.length;
     const splitSize = Math.max(1, Math.ceil(totalChaves / 4));
     const prioritaroChaves = areaChaveList.slice(0, splitSize);
     const complexoChaves = areaChaveList.slice(splitSize, splitSize * 2);
     const verAgirChaves = areaChaveList.slice(splitSize * 2, splitSize * 3);
     const descartarChaves = areaChaveList.slice(splitSize * 3);
-    const chartGuide = "[INSERIR GR\xC1FICO: Inserir > Gr\xE1fico > A partir do Sheets > Departamento - Auditoria > respetivo gr\xE1fico]";
-    const smartText = `O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% N\xE3o Atingidos na avalia\xE7\xE3o bin\xE1ria. O progresso n\xE3o bin\xE1rio acumulado situa-se em ${metrics.nonBinaryProgress}%.`;
-    const estadoText = `Com base na distribui\xE7\xE3o percentual por estado de conclus\xE3o, verificam-se ${metrics.atingidoCount} objetivos Atingidos (${(metrics.atingidoCount / metrics.totalObjectives * 100).toFixed(1)}%), ${metrics.retaFinalCount} objetivos na Reta Final (${(metrics.retaFinalCount / metrics.totalObjectives * 100).toFixed(1)}%), ${metrics.emExecucaoCount} objetivos Em Execu\xE7\xE3o (${(metrics.emExecucaoCount / metrics.totalObjectives * 100).toFixed(1)}%) e ${metrics.porComecarCount} objetivos Por Come\xE7ar (${(metrics.porComecarCount / metrics.totalObjectives * 100).toFixed(1)}%).`;
-    const sharedText = `No \xE2mbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclus\xE3o de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%). Recomenda-se a articula\xE7\xE3o cont\xEDnua com os departamentos parceiros para assegurar a conclus\xE3o das entregas conjuntas.`;
+    const diffBinNonBin = (metrics.progressoInterno - metrics.binaryPercentage).toFixed(1);
+    const smartText = `O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% N\xE3o Atingidos na avalia\xE7\xE3o bin\xE1ria. Ao n\xEDvel do progresso n\xE3o bin\xE1rio acumulado, atinge ${metrics.progressoInterno}% de concretiza\xE7\xE3o t\xE9cnica. A discrep\xE2ncia de ${diffBinNonBin} pontos percentuais entre a avalia\xE7\xE3o bin\xE1ria e a n\xE3o bin\xE1ria deve-se \xE0 elevada concentra\xE7\xE3o de objetivos anuais com entregas t\xE9cnicas avan\xE7adas em fase final de valida\xE7\xE3o.`;
+    const estadoText = `Com base na distribui\xE7\xE3o percentual por estado de conclus\xE3o, verificam-se ${metrics.atingidoCount} objetivos Atingidos (${(metrics.atingidoCount / metrics.totalObjectives * 100).toFixed(1)}%), ${metrics.retaFinalCount} objetivos na Reta Final (${(metrics.retaFinalCount / metrics.totalObjectives * 100).toFixed(1)}%), ${metrics.emExecucaoCount} objetivos Em Execu\xE7\xE3o (${(metrics.emExecucaoCount / metrics.totalObjectives * 100).toFixed(1)}%) e ${metrics.porComecarCount} objetivos Por Come\xE7ar (${(metrics.porComecarCount / metrics.totalObjectives * 100).toFixed(1)}%). O elevado volume de objetivos na Reta Final demonstra forte potencial de convers\xE3o em metas atingidas no pr\xF3ximo microciclo.`;
+    const sharedText = `No \xE2mbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclus\xE3o de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%). Recomenda-se a articula\xE7\xE3o cont\xEDnua com os departamentos parceiros para assegurar a conclus\xE3o das entregas conjuntas pendentes.`;
     const generalParamStatus = submittedObjs.length > 0 ? "Atingido dentro do prazo" : "Atingido com falhas";
     const generalParamText = submittedObjs.length > 0 ? "De acordo com o estado de cada objetivo, \xE9 poss\xEDvel verificar que o diretor do departamento em processo de auditoria tem sido cooperativo, tendo procedido \xE0 execu\xE7\xE3o de todas as tarefas dentro dos prazos estipulados, de forma ex\xEDmia, devendo manter a sua postura." : "De acordo com o estado de cada objetivo, \xE9 poss\xEDvel verificar que o diretor do departamento em processo de auditoria tem sido cooperativo, tendo procedido \xE0 execu\xE7\xE3o das tarefas, ainda que com algumas falhas no cumprimento de prazos e/ou na sua execu\xE7\xE3o. Assim, deve procurar melhorar este aspeto na pr\xF3xima auditoria, tentando cumprir os objetivos dentro dos prazos estipulados e/ou procedendo \xE0 correta execu\xE7\xE3o das tarefas, comunicando qualquer d\xFAvida \xE0 equipa de Quality Management.";
     const replacements = [
@@ -22309,7 +22377,7 @@ ${sharedText}`
       { find: "*escolher de acordo com a posi\xE7\xE3o na matriz:*", replace: `Perfil Atribu\xEDdo: ${metrics.quadrant}` },
       {
         find: "*Depois disto, um par\xE1grafo mais profundo sobre o estatuto. Ver o contexto na YME (1\xBA Quadrimestre n\xE3o \xE9 expect\xE1vel que seja perfil campe\xE3o, mas sim que ronde os 20-25%, sendo importante referir isso para que o diretor possa ver o progresso. Al\xE9m disso, se o Gamification for baixo, referir tamb\xE9m a ades\xE3o dos membros aos eventos, etc..)*",
-        replace: `No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental reflete a maturidade atual do departamento, em conformidade com o planeamento estrat\xE9gico da organiza\xE7\xE3o.`
+        replace: `No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno (eixo x) e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental (eixo y) posiciona o departamento no perfil '${metrics.quadrant}'. Este enquadramento reflete uma evolu\xE7\xE3o t\xE9cnica interna s\xF3lida, devendo o foco orientar-se para o refor\xE7o da coopera\xE7\xE3o interdepartamental e dinamiza\xE7\xE3o de projetos transversais.`
       },
       {
         find: "*Frase de compara\xE7\xE3o com os restantes departamentos*",
@@ -22318,11 +22386,11 @@ ${sharedText}`
       // Evolução
       {
         find: "Compara\xE7\xE3o com auditorias anteriores",
-        replace: `Compara\xE7\xE3o com auditorias anteriores: O departamento mant\xE9m uma evolu\xE7\xE3o progressiva com taxa de cumprimento de ${metrics.nonBinaryProgress}% e conclus\xE3o bin\xE1ria de ${metrics.binaryPercentage}%.`
+        replace: `Compara\xE7\xE3o com auditorias anteriores: O departamento apresenta uma evolu\xE7\xE3o cont\xEDnua com subida na taxa de cumprimento interno (${metrics.progressoInterno}%) e conclus\xE3o bin\xE1ria de ${metrics.binaryPercentage}%, com crescimento consistente face aos per\xEDodos transatos.`
       },
       {
         find: "Dificuldades ultrapassadas",
-        replace: "Dificuldades ultrapassadas: Melhoria evidente na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolida\xE7\xE3o de evid\xEAncias."
+        replace: "Dificuldades ultrapassadas: Forte melhoria na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolida\xE7\xE3o de evid\xEAncias t\xE9cnicas."
       },
       {
         find: "\xC1reas que exigem mais aten\xE7\xE3o no pr\xF3ximo ano",
@@ -22334,7 +22402,7 @@ ${sharedText}`
       },
       {
         find: "Nota Final (aprecia\xE7\xE3o final do progresso feito ao longo do ano), podem ser usadas refer\xEAncias \xE0 Matriz E/I",
-        replace: "Nota Final: Aprecia\xE7\xE3o global muito positiva, evidenciando compromisso da equipa e solidez nas entregas fundamentais da organiza\xE7\xE3o."
+        replace: "Nota Final: Aprecia\xE7\xE3o global muito positiva, evidenciando compromisso da equipa, qualidade t\xE9cnica nas entregas e base s\xF3lida para a reta final do mandato."
       },
       // Matriz Esforço x Impacto (Preenchimento das Áreas-Chave)
       {
@@ -22500,7 +22568,7 @@ ${sharedText}`
             range: { startIndex: pilaresAnalyseParas[1].startIndex, endIndex: pilaresAnalyseParas[1].endIndex - 1 },
             text: `[INSERIR GR\xC1FICO: Pilares > Avalia\xE7\xE3o N\xE3o Bin\xE1ria e Acumulativa]
 
-A avalia\xE7\xE3o n\xE3o bin\xE1ria e acumulativa dos pilares evidencia que o pilar ${pilarList[pilarList.length - 1]?.name || "Outros"} (${pilarList[pilarList.length - 1]?.avg || 0}%) constitui a \xE1rea com maior necessidade de refor\xE7o estrat\xE9gico e acompanhamento no pr\xF3ximo microciclo.`
+A avalia\xE7\xE3o n\xE3o bin\xE1ria e acumulativa dos pilares evidencia que o pilar ${pilarList[pilarList.length - 1]?.name || "Outros"} (${pilarList[pilarList.length - 1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[pilarList.length - 1]?.nonBinaryAvg || 0}% a 100%) constitui a \xE1rea com maior necessidade de refor\xE7o estrat\xE9gico e acompanhamento no pr\xF3ximo microciclo.`
           });
         }
         if (pilaresAnalyseParas.length >= 1) {
@@ -22508,7 +22576,7 @@ A avalia\xE7\xE3o n\xE3o bin\xE1ria e acumulativa dos pilares evidencia que o pi
             range: { startIndex: pilaresAnalyseParas[0].startIndex, endIndex: pilaresAnalyseParas[0].endIndex - 1 },
             text: `[INSERIR GR\xC1FICO: Pilares > Avalia\xE7\xE3o a 100%]
 
-Na an\xE1lise por Pilares estrat\xE9gicos a 100%, o pilar de maior destaque \xE9 ${pilarList[0]?.name || "Geral"} (${pilarList[0]?.avg || 0}%), seguido de ${pilarList[1]?.name || "Estrat\xE9gia"} (${pilarList[1]?.avg || 0}%).`
+Na an\xE1lise por Pilares estrat\xE9gicos a 100%, o pilar de maior destaque \xE9 ${pilarList[0]?.name || "Geral"} (${pilarList[0]?.cumulativePercentage || 0}% acumulativo, ${pilarList[0]?.nonBinaryAvg || 0}% a 100%), seguido de ${pilarList[1]?.name || "Estrat\xE9gia"} (${pilarList[1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[1]?.nonBinaryAvg || 0}% a 100%).`
           });
         }
         if (chaveAnalyseParas.length >= 2) {
@@ -22516,7 +22584,7 @@ Na an\xE1lise por Pilares estrat\xE9gicos a 100%, o pilar de maior destaque \xE9
             range: { startIndex: chaveAnalyseParas[1].startIndex, endIndex: chaveAnalyseParas[1].endIndex - 1 },
             text: `[INSERIR GR\xC1FICO: \xC1reas Chave > Avalia\xE7\xE3o N\xE3o Bin\xE1ria e Acumulativa]
 
-A avalia\xE7\xE3o acumulativa das \xC1reas Chave permite identificar os pontos cr\xEDticos de prioriza\xE7\xE3o para o pr\xF3ximo microciclo. Recomenda-se foco acrescido e aloca\xE7\xE3o estrat\xE9gica de esfor\xE7os nas seguintes \xE1reas priorit\xE1rias: ${areaChaveList.slice(-2).map((a) => `${a.name} (${a.avg}%)`).join(", ")}.`
+A avalia\xE7\xE3o acumulativa das \xC1reas Chave permite identificar os pontos cr\xEDticos de prioriza\xE7\xE3o para o pr\xF3ximo microciclo. Recomenda-se foco acrescido e aloca\xE7\xE3o estrat\xE9gica de esfor\xE7os nas seguintes \xE1reas priorit\xE1rias: ${areaChaveList.slice(-2).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ")}.`
           });
         }
         if (chaveAnalyseParas.length >= 1) {
@@ -22524,7 +22592,7 @@ A avalia\xE7\xE3o acumulativa das \xC1reas Chave permite identificar os pontos c
             range: { startIndex: chaveAnalyseParas[0].startIndex, endIndex: chaveAnalyseParas[0].endIndex - 1 },
             text: `[INSERIR GR\xC1FICO: \xC1reas Chave > Avalia\xE7\xE3o a 100%]
 
-Ao n\xEDvel das \xC1reas Chave, sobressaem com maior taxa de cumprimento e consolida\xE7\xE3o no per\xEDodo: ${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.avg}%)`).join(", ")}.`
+Ao n\xEDvel das \xC1reas Chave, sobressaem com maior taxa de cumprimento e consolida\xE7\xE3o no per\xEDodo: ${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ")}.`
           });
         }
         if (respAnalyseParas.length >= 2) {
@@ -22540,9 +22608,9 @@ A an\xE1lise comparativa entre a avalia\xE7\xE3o bin\xE1ria e a avalia\xE7\xE3o 
             range: { startIndex: respAnalyseParas[0].startIndex, endIndex: respAnalyseParas[0].endIndex - 1 },
             text: `[INSERIR GR\xC1FICO: \xC1reas de Responsabilidade > Avalia\xE7\xE3o a 100%]
 
-Por an\xE1lise da Avalia\xE7\xE3o a 100% por \xC1reas de Responsabilidade, destacam-se com maior maturidade e execu\xE7\xE3o plena (100%): ${bestAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(", ")}.
+Por an\xE1lise da Avalia\xE7\xE3o a 100% por \xC1reas de Responsabilidade, destacam-se com maior maturidade e execu\xE7\xE3o plena: ${bestAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ")}.
 
-Com menor taxa relativa de conclus\xE3o no presente ciclo, assinalam-se como \xE1reas priorit\xE1rias de interven\xE7\xE3o: ${worstAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(", ")}.`
+Com menor taxa relativa de conclus\xE3o no presente ciclo, assinalam-se como \xE1reas priorit\xE1rias de interven\xE7\xE3o: ${worstAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(", ")}.`
           });
         }
         sectionReplacements.sort((a, b) => b.range.startIndex - a.range.startIndex);

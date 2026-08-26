@@ -579,7 +579,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
                             <a
                               href={sub.evidenceLink}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               className="text-[#ff6ef6] hover:text-pink-600 underline text-xs font-bold inline-flex items-center gap-1"
                             >
                               Abrir Evidência Submetida <ExternalLink className="w-3.5 h-3.5" />
@@ -1026,7 +1026,7 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
                         <a
                           href={activeSub.evidenceLink}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-[#ff6ef6] hover:text-pink-600 underline text-xs font-bold inline-flex items-center gap-1"
                         >
                           Abrir Documento Submetido <ExternalLink className="w-3.5 h-3.5" />

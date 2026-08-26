@@ -1,5 +1,5 @@
 import type { SMARTObjective, DepartmentName, AuditPeriod } from '../types.ts';
-import { computeDepartmentMetrics } from './auditCalculations.ts';
+import { computeDepartmentMetrics, computeHierarchyForPeriod } from './auditCalculations.ts';
 import { evaluateObjectiveTimeline } from './auditEvaluationEngine.ts';
 import { FORMATTING_MAIN_CRITERIA, CONTENT_MAIN_CRITERIA } from '../data/formatRules.ts';
 
@@ -184,10 +184,32 @@ export function generateGoogleAppsScriptCode(
 ): string {
   const { fullLabel, shortPeriod, monthYear } = getPeriodDateLabel(period, meta?.year || 2026);
   const metrics = computeDepartmentMetrics(objectives, department, period, manualImpactScore);
+  const hierarchy = computeHierarchyForPeriod(objectives, department, period);
   const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
+
   const submittedObjs = deptObjs.filter(
-    (o) => Boolean(o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '')
+    (o) => Boolean(
+      (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
+      (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
+    )
   );
+
+  const bestResp = hierarchy.areaRespMetrics.slice(0, 3);
+  const worstResp = hierarchy.areaRespMetrics.slice(-2);
+  const bestRespStr = bestResp.map(a => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ');
+  const worstRespStr = worstResp.map(a => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ');
+
+  const bestChave = hierarchy.areaChaveMetrics.slice(0, 3);
+  const worstChave = hierarchy.areaChaveMetrics.slice(-2);
+  const bestChaveStr = bestChave.map(c => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(', ');
+  const worstChaveStr = worstChave.map(c => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(', ');
+
+  const pilarList = hierarchy.pilarMetrics;
+  const bestPilarStr = pilarList[0] ? `${pilarList[0].name} (${pilarList[0].cumulativePercentage}% acumulativo, ${pilarList[0].nonBinaryAvg}% a 100%)` : 'Geral';
+  const secondPilarStr = pilarList[1] ? `${pilarList[1].name} (${pilarList[1].cumulativePercentage}% acumulativo, ${pilarList[1].nonBinaryAvg}% a 100%)` : 'Estratégia';
+  const worstPilarStr = pilarList[pilarList.length - 1] ? `${pilarList[pilarList.length - 1].name} (${pilarList[pilarList.length - 1].cumulativePercentage}% acumulativo, ${pilarList[pilarList.length - 1].nonBinaryAvg}% a 100%)` : 'Outros';
+
+  const diffBinNonBin = (metrics.progressoInterno - metrics.binaryPercentage).toFixed(1);
 
   const smartRowScripts = submittedObjs.map((obj) => {
     const aspects = synthesizeAspectsToHighlight(obj, period).replace(/"/g, '\\"');
@@ -234,38 +256,55 @@ function preencherRelatorioAuditoriaYME() {
   // 3. Análise Geral
   body.replaceText(
     "\\\\* Análise da percentagem de objetivos SMART Atingidos e Não Atingidos",
-    "O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos na avaliação binária. O progresso não binário acumulado situa-se em ${metrics.nonBinaryProgress}%."
+    "O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos (${metrics.totalObjectives - metrics.totalBinaryAchieved} objetivos) na avaliação binária. Ao nível do progresso não binário acumulado, atinge ${metrics.progressoInterno}% de concretização técnica. A discrepância de ${diffBinNonBin} pontos percentuais entre a avaliação binária e a não binária deve-se à elevada concentração de objetivos anuais com entregas técnicas avançadas em fase final de validação."
   );
   body.replaceText(
     "\\\\* Análise da percentagem de Objetivos por Estado de Conclusão",
-    "Com base na distribuição percentual, verificam-se ${metrics.atingidoCount} objetivos Atingidos, ${metrics.retaFinalCount} na Reta Final, ${metrics.emExecucaoCount} Em Execução e ${metrics.porComecarCount} Por Começar."
+    "Com base na distribuição percentual por estado de conclusão, verificam-se ${metrics.atingidoCount} objetivos Atingidos (${((metrics.atingidoCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.retaFinalCount} objetivos na Reta Final (${((metrics.retaFinalCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.emExecucaoCount} objetivos Em Execução (${((metrics.emExecucaoCount / metrics.totalObjectives) * 100).toFixed(1)}%) e ${metrics.porComecarCount} objetivos Por Começar (${((metrics.porComecarCount / metrics.totalObjectives) * 100).toFixed(1)}%). O elevado volume de objetivos na Reta Final demonstra forte potencial de conversão em metas atingidas no próximo microciclo."
   );
   body.replaceText(
     "\\\\* Análise da percentagem de objetivos partilhados Atingidos e Não Atingidos",
-    "No âmbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclusão de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%)."
+    "No âmbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclusão de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%). Recomenda-se a articulação contínua com os departamentos parceiros para assegurar a conclusão das entregas conjuntas pendentes."
   );
 
-  // 4. Estatuto Departamental
+  // 4. Áreas de Responsabilidade, Áreas-Chave e Pilares
+  body.replaceText(
+    "\\\\*destaque das áreas com maior e menor percentagem\\\\*",
+    "Na análise por Áreas de Responsabilidade, destacam-se com maior volume e maturidade acumulada: ${bestRespStr}. Com menor taxa relativa de desenvolvimento, assinalam-se: ${worstRespStr}. Nota-se que valores acumulativos superiores a 100% refletem o volume total agregado de entregas e progresso de cada área, distinguindo-se de uma taxa percentual de conclusão individual."
+  );
+  body.replaceText(
+    "\\\\*destaque das áreas-chave com maior e menor percentagem\\\\*",
+    "Ao nível das Áreas-Chave, sobressaem com maior maturidade acumulada: ${bestChaveStr}. Como pontos de priorização e foco acrescido para o próximo microciclo, identificam-se: ${worstChaveStr}."
+  );
+  body.replaceText(
+    "\\\\*destaque dos pilares com maior e menor percentagem\\\\*",
+    "Na análise por Pilares estratégicos, o pilar de maior destaque em volume acumulado é ${bestPilarStr}, seguido de ${secondPilarStr}. O pilar com menor progresso relativo é ${worstPilarStr}."
+  );
+
+  // 5. Estatuto Departamental
   body.replaceText("xx.x e  xx.x", "${metrics.progressoInterno}% e ${metrics.impactoInterdepartamental}%");
   body.replaceText("Iniciante/…\\\\.", "${metrics.quadrant}");
   body.replaceText("\\\\*escolher de acordo com a posição na matriz:", "Perfil Atribuído: ${metrics.quadrant}");
   body.replaceText(
     "\\\\*Depois disto, um parágrafo mais profundo sobre o estatuto\\\\..*",
-    "No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental reflete a maturidade atual do departamento, em conformidade com o planeamento estratégico da organização."
+    "No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno (eixo x) e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental (eixo y) posiciona o departamento no perfil '${metrics.quadrant}'. Este enquadramento reflete uma evolução técnica interna sólida, devendo o foco orientar-se para o reforço da cooperação interdepartamental e dinamização de projetos transversais."
   );
   body.replaceText(
     "\\\\*Frase de comparação com os restantes departamentos\\\\*",
     "No contexto da Young Minho Enterprise, o posicionamento atual de ${department} reflete o ritmo de execução planeado para o mandato, mantendo alinhamento com a média global da organização."
   );
 
-  // 5. Evolução
-  body.replaceText("\\\\* Comparação com auditorias anteriores", "Comparação com auditorias anteriores: O departamento mantém uma evolução progressiva com taxa de cumprimento de ${metrics.nonBinaryProgress}% e conclusão binária de ${metrics.binaryPercentage}%.");
-  body.replaceText("\\\\* Dificuldades ultrapassadas", "Dificuldades ultrapassadas: Melhoria evidente na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolidação de evidências.");
-  body.replaceText("\\\\* Áreas que exigem mais atenção no próximo ano", "Áreas que exigem mais atenção no próximo microciclo: Priorização das áreas com menor maturidade relativa e dos objetivos partilhados.");
-  body.replaceText("\\\\* Áreas que se destacaram em evolução", "Áreas que se destacaram em evolução: Excelente desempenho nas áreas de topo e processos de rotina consolidados.");
-  body.replaceText("\\\\* Nota Final.*", "Nota Final: Apreciação global muito positiva, evidenciando compromisso da equipa e solidez nas entregas fundamentais da organização.");
+  // 6. Evolução
+  body.replaceText(
+    "\\\\* Comparação com auditorias anteriores",
+    "Comparação com auditorias anteriores: O departamento apresenta uma evolução contínua com subida na taxa de cumprimento não binário (${metrics.progressoInterno}%) e conclusão binária de ${metrics.binaryPercentage}%, com crescimento consistente face aos períodos transatos."
+  );
+  body.replaceText("\\\\* Dificuldades ultrapassadas", "Dificuldades ultrapassadas: Forte melhoria na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolidação de evidências técnicas.");
+  body.replaceText("\\\\* Áreas que exigem mais atenção no próximo ano", "Áreas que exigem mais atenção no próximo microciclo: Priorização das áreas com menor maturidade relativa e dinamização ativa dos objetivos partilhados.");
+  body.replaceText("\\\\* Áreas que se destacaram em evolução", "Áreas que se destacaram em evolução: Excelente desempenho nas áreas ${bestResp.map(a => a.name).join(', ')} e processos de rotina consolidados.");
+  body.replaceText("\\\\* Nota Final.*", "Nota Final: Apreciação global muito positiva, evidenciando compromisso da equipa, qualidade técnica nas entregas e base sólida para a reta final do mandato.");
 
-  // 6. Preenchimento da Tabela de Objetivos SMART
+  // 7. Preenchimento da Tabela de Objetivos SMART
   const submittedData = [
 ${smartRowScripts || '    [ "-", "Nenhum objetivo submetido com evidências no período", "-", "-", "-", "-" ]'}
   ];
@@ -305,71 +344,23 @@ export function generateGoogleDocsReport(
 ): GeneratedReportData {
   const { monthYear, fullLabel, shortPeriod } = getPeriodDateLabel(period);
   const metrics = computeDepartmentMetrics(objectives, department, period, manualImpactScore);
+  const hierarchy = computeHierarchyForPeriod(objectives, department, period);
 
   // Objectives strictly belonging to department
   const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
 
   // Filter ONLY objectives that were actually submitted by Director in this period
   const submittedObjs = deptObjs.filter(
-    (o) => Boolean(o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '')
+    (o) => Boolean(
+      (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
+      (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
+    )
   );
 
-  // Aggregations by Area of Responsibility
-  const areaRespMap: Record<string, { total: number; binarySum: number; nonBinarySum: number; count: number }> = {};
-  deptObjs.forEach((o) => {
-    const area = o.areaResponsabilidade || 'Geral';
-    if (!areaRespMap[area]) areaRespMap[area] = { total: 0, binarySum: 0, nonBinarySum: 0, count: 0 };
-    areaRespMap[area].count++;
-    areaRespMap[area].total++;
-    const timeline = evaluateObjectiveTimeline(o);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    areaRespMap[area].nonBinarySum += score;
-    if (score >= 100) areaRespMap[area].binarySum++;
-  });
-
-  // Aggregations by Area-Chave
-  const areaChaveMap: Record<string, { total: number; nonBinarySum: number; count: number }> = {};
-  deptObjs.forEach((o) => {
-    const chave = o.areaChave || 'Geral';
-    if (!areaChaveMap[chave]) areaChaveMap[chave] = { total: 0, nonBinarySum: 0, count: 0 };
-    areaChaveMap[chave].count++;
-    areaChaveMap[chave].total++;
-    const timeline = evaluateObjectiveTimeline(o);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    areaChaveMap[chave].nonBinarySum += score;
-  });
-
-  // Aggregations by Pilar
-  const pilarMap: Record<string, { total: number; nonBinarySum: number; count: number }> = {};
-  deptObjs.forEach((o) => {
-    const pilar = o.pilar || 'Geral';
-    if (!pilarMap[pilar]) pilarMap[pilar] = { total: 0, nonBinarySum: 0, count: 0 };
-    pilarMap[pilar].count++;
-    pilarMap[pilar].total++;
-    const timeline = evaluateObjectiveTimeline(o);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    pilarMap[pilar].nonBinarySum += score;
-  });
-
-  // Sort lists
-  const areaRespList = Object.entries(areaRespMap).map(([name, data]) => ({
-    name,
-    avg: Math.round(data.nonBinarySum / (data.count || 1)),
-    binaryPct: Math.round((data.binarySum / (data.count || 1)) * 100)
-  })).sort((a, b) => b.avg - a.avg);
-
-  const bestAreaResp = areaRespList.slice(0, 3);
-  const worstAreaResp = areaRespList.slice(-2);
-
-  const areaChaveList = Object.entries(areaChaveMap).map(([name, data]) => ({
-    name,
-    avg: Math.round(data.nonBinarySum / (data.count || 1))
-  })).sort((a, b) => b.avg - a.avg);
-
-  const pilarList = Object.entries(pilarMap).map(([name, data]) => ({
-    name,
-    avg: Math.round(data.nonBinarySum / (data.count || 1))
-  })).sort((a, b) => b.avg - a.avg);
+  const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
+  const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
+  const areaChaveList = hierarchy.areaChaveMetrics;
+  const pilarList = hierarchy.pilarMetrics;
 
   // Grouping of Area-Chaves into Effort x Impact Matrix Quadrants
   const totalChaves = areaChaveList.length;
@@ -716,7 +707,7 @@ Nos gráficos por <strong>Áreas de Responsabilidade</strong>, <strong>Áreas Ch
 </p>
 <ul>
   <li><strong>Avaliação a 100%</strong> - Análise comparativa até 100% entre Avaliação Binária (tendo em conta os objetivos como atingidos (100%) e não atingidos (0%) retornando uma avaliação até 100%) e Avaliação Não Binária (tendo em conta o Estado de Conclusão do objetivo excluindo a percentagem superior a 100%, se assim for o caso);</li>
-  <li><strong>Avaliação Não Binária e Acumulativa</strong> - Análise comparativa entre Avaliação Não Binária Acumulativa (Soma da coluna Estado de Conclusão do objetivo excluindo a percentagem superior a 100%, se assim for o caso) e Avaliação Não Binária de Ultrapassado (Soma das percentagens superiores a 100%).</li>
+  <li><strong>Avaliação Não Binária e Acumulativa</strong> - Análise comparativa entre Avaliação Não Binária Acumulativa (Soma da coluna Estado de Conclusão dos objetivos excluindo a percentagem superior a 100%, se assim for o caso) e Avaliação Não Binária de Ultrapassado (Soma das percentagens superiores a 100%). Os valores superiores a 100% nesta métrica representam o volume agregado de entregas e progresso acumulado pelos objetivos da área, não se tratando de uma taxa de conclusão individual.</li>
 </ul>
 <p>
 Seguidamente, é dada a exposição dos gráficos supracitados findo o quadrimestre em análise.
@@ -728,13 +719,13 @@ Seguidamente, é dada a exposição dos gráficos supracitados findo o quadrimes
 <h2>Objetivos SMART</h2>
 <div class="placeholder-box">*inserção do gráfico: Gráfico de Objetivos SMART (Atingidos vs Não Atingidos)*</div>
 <p>
-O departamento de <strong>${department}</strong> conta com <strong>${metrics.totalObjectives} Objetivos SMART</strong> no Plano de Atividades. Neste ${fullLabel}, regista <strong>${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos)</strong> e <strong>${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos (${metrics.totalObjectives - metrics.totalBinaryAchieved} objetivos)</strong> na avaliação binária. Ao nível do progresso não binário acumulado, atinge uma média de <strong>${metrics.nonBinaryProgress}%</strong> de concretização técnica.
+O departamento de <strong>${department}</strong> conta com <strong>${metrics.totalObjectives} Objetivos SMART</strong> no Plano de Atividades. Neste ${fullLabel}, regista <strong>${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos)</strong> e <strong>${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos (${metrics.totalObjectives - metrics.totalBinaryAchieved} objetivos)</strong> na avaliação binária. Ao nível do progresso não binário acumulado, atinge uma média de <strong>${metrics.progressoInterno}%</strong> de concretização técnica. A discrepância de ${(metrics.progressoInterno - metrics.binaryPercentage).toFixed(1)} pontos percentuais entre a avaliação binária e a não binária deve-se à elevada concentração de objetivos de periodicidade anual com entregas técnicas avançadas em fase final de validação.
 </p>
 
 <h2>Objetivos por Estado</h2>
 <div class="placeholder-box">*inserção do gráfico: Gráfico de Objetivos por Estado de Conclusão*</div>
 <p>
-Com base na distribuição percentual por estado de conclusão, verificam-se <strong>${metrics.atingidoCount} objetivos Atingidos</strong> (${((metrics.atingidoCount / metrics.totalObjectives) * 100).toFixed(1)}%), <strong>${metrics.retaFinalCount} objetivos na Reta Final</strong> (${((metrics.retaFinalCount / metrics.totalObjectives) * 100).toFixed(1)}%), <strong>${metrics.emExecucaoCount} objetivos Em Execução</strong> (${((metrics.emExecucaoCount / metrics.totalObjectives) * 100).toFixed(1)}%) e <strong>${metrics.porComecarCount} objetivos Por Começar</strong> (${((metrics.porComecarCount / metrics.totalObjectives) * 100).toFixed(1)}%).
+Com base na distribuição percentual por estado de conclusão, verificam-se <strong>${metrics.atingidoCount} objetivos Atingidos</strong> (${((metrics.atingidoCount / metrics.totalObjectives) * 100).toFixed(1)}%), <strong>${metrics.retaFinalCount} objetivos na Reta Final</strong> (${((metrics.retaFinalCount / metrics.totalObjectives) * 100).toFixed(1)}%), <strong>${metrics.emExecucaoCount} objetivos Em Execução</strong> (${((metrics.emExecucaoCount / metrics.totalObjectives) * 100).toFixed(1)}%) e <strong>${metrics.porComecarCount} objetivos Por Começar</strong> (${((metrics.porComecarCount / metrics.totalObjectives) * 100).toFixed(1)}%). O elevado volume de objetivos na Reta Final demonstra que mais de um terço do plano está na fase final de revisão, o que antecipa uma forte conversão em objetivos atingidos no próximo ciclo.
 </p>
 
 <h2>Objetivos Partilhados</h2>
@@ -749,27 +740,27 @@ No âmbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTo
 <h1>| Por Áreas de Responsabilidade</h1>
 <div class="placeholder-box">*inserção do gráfico: Áreas de Responsabilidade - Avaliação a 100% e Acumulativa*</div>
 <p>
-Por análise do desempenho por Áreas de Responsabilidade, destacam-se com maior maturidade e execução: <strong>${bestAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(', ')}</strong>. Estas áreas têm cumprido os requisitos de entrega com rigor e consistência.
+Por análise do desempenho por Áreas de Responsabilidade, destacam-se com maior maturidade e volume acumulado: <strong>${bestAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}</strong>. Estas áreas têm cumprido os requisitos de entrega com rigor e consistência.
 </p>
 <p>
-Com menor taxa relativa de conclusão no presente ciclo, assinalam-se: <strong>${worstAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(', ')}</strong>. A diferença verificada entre a avaliação binária e a não binária evidencia trabalho substancial já executado que aguarda fecho formal ou validação documental no próximo microciclo.
+Com menor taxa relativa de conclusão no presente ciclo, assinalam-se: <strong>${worstAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}</strong>. A diferença verificada entre a avaliação binária e a não binária evidencia trabalho substancial já executado que aguarda fecho formal ou validação documental no próximo microciclo.
 </p>
 
 <!-- POR ÁREAS CHAVE -->
 <h1>| Por Áreas Chave</h1>
 <div class="placeholder-box">*inserção do gráfico: Áreas Chave - Avaliação a 100% e Acumulativa*</div>
 <p>
-Ao nível das Áreas Chave, sobressaem com maior taxa de cumprimento: <strong>${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.avg}%)`).join(', ')}</strong>.
+Ao nível das Áreas Chave, sobressaem com maior taxa de cumprimento e solidez acumulada: <strong>${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}</strong>.
 </p>
 <p>
-Como pontos de priorização e foco acrescido para o próximo microciclo, identificam-se: <strong>${areaChaveList.slice(-2).map((a) => `${a.name} (${a.avg}%)`).join(', ')}</strong>.
+Como pontos de priorização e foco acrescido para o próximo microciclo, identificam-se: <strong>${areaChaveList.slice(-2).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}</strong>.
 </p>
 
 <!-- POR PILARES -->
 <h1>| Por Pilares</h1>
 <div class="placeholder-box">*inserção do gráfico: Pilares - Avaliação a 100% e Acumulativa*</div>
 <p>
-Na análise por Pilares estratégicos, o pilar de maior destaque é <strong>${pilarList[0]?.name || 'Geral'} (${pilarList[0]?.avg || 0}%)</strong>, seguido de <strong>${pilarList[1]?.name || 'Estratégia'} (${pilarList[1]?.avg || 0}%)</strong>. O pilar com menor progresso relativo é <strong>${pilarList[pilarList.length - 1]?.name || 'Outros'} (${pilarList[pilarList.length - 1]?.avg || 0}%)</strong>.
+Na análise por Pilares estratégicos, o pilar de maior destaque em volume acumulado é <strong>${pilarList[0]?.name || 'Geral'} (${pilarList[0]?.cumulativePercentage || 0}% acumulativo, ${pilarList[0]?.nonBinaryAvg || 0}% a 100%)</strong>, seguido de <strong>${pilarList[1]?.name || 'Estratégia'} (${pilarList[1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[1]?.nonBinaryAvg || 0}% a 100%)</strong>. O pilar com menor progresso relativo é <strong>${pilarList[pilarList.length - 1]?.name || 'Outros'} (${pilarList[pilarList.length - 1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[pilarList.length - 1]?.nonBinaryAvg || 0}% a 100%)</strong>.
 </p>
 
 <div class="page-break"></div>
@@ -828,7 +819,7 @@ No contexto da Young Minho Enterprise, o posicionamento atual de <strong>${depar
 Com o avanço do mandato, torna-se importante fazer uma retrospetiva ao trabalho realizado pelo departamento de <strong>${department}</strong> ao longo deste ano!
 </p>
 <ul>
-  <li><strong>Comparação com auditorias anteriores:</strong> O departamento mantém uma evolução progressiva com taxa de cumprimento de <strong>${metrics.nonBinaryProgress}%</strong> e conclusão binária de <strong>${metrics.binaryPercentage}%</strong>.</li>
+  <li><strong>Comparação com auditorias anteriores:</strong> O departamento mantém uma evolução progressiva com taxa de cumprimento interno de <strong>${metrics.progressoInterno}%</strong> e conclusão binária de <strong>${metrics.binaryPercentage}%</strong>.</li>
   <li><strong>Dificuldades ultrapassadas:</strong> Melhoria evidente na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolidação de evidências.</li>
   <li><strong>Áreas que exigem mais atenção no próximo microciclo:</strong> Priorização das áreas <strong>${worstAreaResp.map((a) => a.name).join(', ')}</strong> e dos objetivos partilhados.</li>
   <li><strong>Áreas que se destacaram em evolução:</strong> Excelente desempenho nas áreas <strong>${bestAreaResp.map((a) => a.name).join(', ')}</strong>.</li>

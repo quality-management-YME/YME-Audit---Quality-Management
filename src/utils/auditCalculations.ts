@@ -196,17 +196,17 @@ export function computeDepartmentMetrics(
   let totalFinalDocCount = 0;
 
   deptObjectives.forEach((obj) => {
-    const globalPct = getGlobalProgressPct(obj, period);
+    const periodPct = getPeriodCompliancePct(obj, period);
 
-    sumNonBinaryPercentage += globalPct;
+    sumNonBinaryPercentage += periodPct;
 
-    // Status counting based on global YTD progress
-    if (globalPct >= 100) {
+    // Status counting based on audited period progress
+    if (periodPct >= 100) {
       atingidoCount++;
       totalBinaryAchieved++;
-    } else if (globalPct >= 70) {
+    } else if (periodPct >= 70) {
       retaFinalCount++;
-    } else if (globalPct > 0) {
+    } else if (periodPct > 0) {
       emExecucaoCount++;
     } else {
       porComecarCount++;
@@ -215,7 +215,7 @@ export function computeDepartmentMetrics(
     // Shared objectives check
     if (obj.sharedDepartments && obj.sharedDepartments.length > 0) {
       sharedTotal++;
-      if (globalPct >= 100) sharedAchieved++;
+      if (periodPct >= 100) sharedAchieved++;
     }
 
     // Check evidence formatting/content scores if evaluated for this period
@@ -236,13 +236,13 @@ export function computeDepartmentMetrics(
 
   const binaryPercentage = Math.round((totalBinaryAchieved / totalObjectives) * 100);
   const sharedPercentage = sharedTotal > 0 ? Math.round((sharedAchieved / sharedTotal) * 100) : 0;
-  const nonBinaryProgress = Math.round(sumNonBinaryPercentage / totalObjectives);
+  const nonBinaryProgress = Number((sumNonBinaryPercentage / totalObjectives).toFixed(2));
 
   const progressoInterno = nonBinaryProgress;
   const impactoInterdepartamental =
     manualImpactScore !== undefined
       ? manualImpactScore
-      : (sharedTotal > 0 ? Math.round((sharedAchieved / sharedTotal) * 100) : Math.round(nonBinaryProgress * 0.7));
+      : (sharedTotal > 0 ? Number(((sharedAchieved / sharedTotal) * 100).toFixed(2)) : Number((nonBinaryProgress * 0.7).toFixed(2)));
 
   let quadrant: 'Campeão' | 'Aventureiro' | 'Iniciante' | 'Caminhante' = 'Iniciante';
   if (progressoInterno >= 50 && impactoInterdepartamental >= 50) {
@@ -275,5 +275,113 @@ export function computeDepartmentMetrics(
     avgFormatScore: totalDocFormattingCount > 0 ? Math.round(totalDocFormattingScoreSum / totalDocFormattingCount) : 0,
     avgContentScore: totalDocContentCount > 0 ? Math.round(totalDocContentScoreSum / totalDocContentCount) : 0,
     avgFinalDocScore: totalFinalDocCount > 0 ? Math.round(totalFinalDocScoreSum / totalFinalDocCount) : 0
+  };
+}
+
+export interface HierarchyItemMetrics {
+  name: string;
+  code?: string;
+  totalObjectives: number;
+  binaryAchievedCount: number;
+  binaryPercentage: number;
+  nonBinaryAvg: number;
+  cumulativePercentage: number;
+  objectives: SMARTObjective[];
+}
+
+/**
+ * Computes hierarchy aggregations for Áreas de Responsabilidade, Áreas-Chave, and Pilares
+ * strictly derived from the audited period.
+ */
+export function computeHierarchyForPeriod(
+  objectives: SMARTObjective[],
+  department: DepartmentName,
+  period: AuditPeriod = 'Q3'
+): {
+  areaRespMetrics: HierarchyItemMetrics[];
+  areaChaveMetrics: HierarchyItemMetrics[];
+  pilarMetrics: HierarchyItemMetrics[];
+} {
+  const deptObjectives = objectives.filter((o) => o.primaryDepartment === department);
+
+  // 1. Áreas de Responsabilidade
+  const respMap: Record<string, { code?: string; objs: SMARTObjective[] }> = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.areaResponsabilidade || 'Geral';
+    if (!respMap[key]) respMap[key] = { code: obj.areaRespCode, objs: [] };
+    respMap[key].objs.push(obj);
+  });
+
+  const areaRespMetrics: HierarchyItemMetrics[] = Object.entries(respMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round((binaryCount / objs.length) * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+
+  // 2. Áreas-Chave
+  const chaveMap: Record<string, { code?: string; objs: SMARTObjective[] }> = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.areaChave || 'Geral';
+    if (!chaveMap[key]) chaveMap[key] = { code: obj.areaChaveCode, objs: [] };
+    chaveMap[key].objs.push(obj);
+  });
+
+  const areaChaveMetrics: HierarchyItemMetrics[] = Object.entries(chaveMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round((binaryCount / objs.length) * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+
+  // 3. Pilares
+  const pilarMap: Record<string, { code?: string; objs: SMARTObjective[] }> = {};
+  deptObjectives.forEach((obj) => {
+    const key = obj.pilar || 'Geral';
+    if (!pilarMap[key]) pilarMap[key] = { code: obj.pilarCode, objs: [] };
+    pilarMap[key].objs.push(obj);
+  });
+
+  const pilarMetrics: HierarchyItemMetrics[] = Object.entries(pilarMap).map(([name, data]) => {
+    const objs = data.objs;
+    const scores = objs.map((o) => getPeriodCompliancePct(o, period));
+    const binaryCount = scores.filter((s) => s >= 100).length;
+    const sumScore = scores.reduce((a, b) => a + b, 0);
+    return {
+      name,
+      code: data.code,
+      totalObjectives: objs.length,
+      binaryAchievedCount: binaryCount,
+      binaryPercentage: Math.round((binaryCount / objs.length) * 100),
+      nonBinaryAvg: Math.round(sumScore / objs.length),
+      cumulativePercentage: Math.round(sumScore),
+      objectives: objs
+    };
+  }).sort((a, b) => b.nonBinaryAvg - a.nonBinaryAvg);
+
+  return {
+    areaRespMetrics,
+    areaChaveMetrics,
+    pilarMetrics
   };
 }

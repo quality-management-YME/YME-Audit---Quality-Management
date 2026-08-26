@@ -302,9 +302,9 @@ export function evaluateObjectiveTimeline(
     }
     calcS1 = Math.min(1.0, formatStateDisplay(calcS1, false));
 
-    // Q2: Documento não pode descer (MAX com estado anterior)
+    // Q2: Documento não pode descer (MAX com estado anterior ou acumulação de melhorias)
     let calcA2 = a2;
-    let rawScore2 = 0;
+    let rawScore2 = calcS1;
     let hasQ2Audited = Boolean(q2Sub?.finalDocumentScore !== undefined || calcA2 > 0 || (inputs?.rawS2 !== undefined && s2 > 0));
 
     if (q2Sub?.finalDocumentScore !== undefined) {
@@ -315,10 +315,13 @@ export function evaluateObjectiveTimeline(
         // Multi-unit document (cumulative unit count)
         rawScore2 = (calcA1 + calcA2) / meta;
       } else {
-        rawScore2 = calcA2 <= 1 ? calcA2 : calcA2 / 100;
+        rawScore2 = calcA2 < 1 ? calcS1 + calcA2 : (calcA2 <= 100 ? calcA2 / 100 : 1.0);
       }
-    } else if (inputs?.rawS2 !== undefined && s2 > 0) {
-      rawScore2 = s2;
+    }
+    if (inputs?.rawS2 !== undefined && s2 > 0) {
+      rawScore2 = Math.max(rawScore2, s2);
+    } else if (s2 > 0) {
+      rawScore2 = Math.max(rawScore2, s2);
     }
 
     let calcS2 = calcS1;
@@ -326,9 +329,9 @@ export function evaluateObjectiveTimeline(
       calcS2 = Math.min(1.0, formatStateDisplay(Math.max(calcS1, rawScore2), false));
     }
 
-    // Q3: Documento não pode descer (MAX com estado anterior)
+    // Q3: Documento não pode descer (MAX com estado anterior ou acumulação de melhorias)
     let calcA3 = a3;
-    let rawScore3 = 0;
+    let rawScore3 = calcS2;
     let hasQ3Audited = Boolean(q3Sub?.finalDocumentScore !== undefined || calcA3 > 0 || (inputs?.rawS3 !== undefined && s3 > 0));
 
     if (q3Sub?.finalDocumentScore !== undefined) {
@@ -338,10 +341,13 @@ export function evaluateObjectiveTimeline(
       if (meta > 1) {
         rawScore3 = (calcA1 + calcA2 + calcA3) / meta;
       } else {
-        rawScore3 = calcA3 <= 1 ? calcA3 : calcA3 / 100;
+        rawScore3 = calcA3 < 1 ? calcS2 + calcA3 : (calcA3 <= 100 ? calcA3 / 100 : 1.0);
       }
-    } else if (inputs?.rawS3 !== undefined && s3 > 0) {
-      rawScore3 = s3;
+    }
+    if (inputs?.rawS3 !== undefined && s3 > 0) {
+      rawScore3 = Math.max(rawScore3, s3);
+    } else if (s3 > 0) {
+      rawScore3 = Math.max(rawScore3, s3);
     }
 
     let calcS3 = calcS2;
@@ -349,9 +355,9 @@ export function evaluateObjectiveTimeline(
       calcS3 = Math.min(1.0, formatStateDisplay(Math.max(calcS2, rawScore3), false));
     }
 
-    // Final: Documento não pode descer (MAX com estado anterior)
+    // Final: Documento não pode descer (MAX com estado anterior ou acumulação de melhorias)
     let calcAF = aF;
-    let rawScoreF = 0;
+    let rawScoreF = calcS3;
     let hasFAudited = Boolean(qFSub?.finalDocumentScore !== undefined || calcAF > 0 || (inputs?.rawSF !== undefined && sF > 0));
 
     if (qFSub?.finalDocumentScore !== undefined) {
@@ -361,10 +367,13 @@ export function evaluateObjectiveTimeline(
       if (meta > 1) {
         rawScoreF = (calcA1 + calcA2 + calcA3 + calcAF) / meta;
       } else {
-        rawScoreF = calcAF <= 1 ? calcAF : calcAF / 100;
+        rawScoreF = calcAF < 1 ? calcS3 + calcAF : (calcAF <= 100 ? calcAF / 100 : 1.0);
       }
-    } else if (inputs?.rawSF !== undefined && sF > 0) {
-      rawScoreF = sF;
+    }
+    if (inputs?.rawSF !== undefined && sF > 0) {
+      rawScoreF = Math.max(rawScoreF, sF);
+    } else if (sF > 0) {
+      rawScoreF = Math.max(rawScoreF, sF);
     }
 
     let calcSF = calcS3;
@@ -413,6 +422,11 @@ export function evaluateObjectiveTimeline(
 
     const calcAF = aF;
 
+    // Cumulative YTD progress up to each period:
+    const q1CumPct = Math.round((Math.min(meta, calcA1) / (3 * meta)) * 100);
+    const q2CumPct = Math.round(((Math.min(meta, calcA1) + Math.min(meta, calcA2)) / (3 * meta)) * 100);
+    const q3CumPct = Math.round(((Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3)) / (3 * meta)) * 100);
+
     // Coluna 21: Proporção de quadrimestres cumpridos no ano (Total esperado = 3 * meta)
     const completedUnitsYTD = Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3) + Math.min(meta, calcAF);
     const globalFraction = Math.min(1.0, completedUnitsYTD / (3 * meta));
@@ -421,15 +435,15 @@ export function evaluateObjectiveTimeline(
     return {
       q1Achieved: calcA1,
       q1Status: formatStateDisplay(calcS1),
-      q1Percentage: Math.round(calcS1 * 100),
+      q1Percentage: q1CumPct > 0 ? q1CumPct : Math.round(calcS1 * 100),
 
       q2Achieved: calcA2,
       q2Status: formatStateDisplay(calcS2),
-      q2Percentage: Math.round(calcS2 * 100),
+      q2Percentage: q2CumPct > 0 ? q2CumPct : Math.round(calcS2 * 100),
 
       q3Achieved: calcA3,
       q3Status: formatStateDisplay(calcS3),
-      q3Percentage: Math.round(calcS3 * 100),
+      q3Percentage: q3CumPct > 0 ? q3CumPct : Math.round(calcS3 * 100),
 
       finalAchieved: calcAF,
       finalStatus: formatStateDisplay(globalFraction), // Coluna 21: Resultado Global do Objetivo (ex: 33.3%, 66.7%, 100%)
@@ -437,7 +451,7 @@ export function evaluateObjectiveTimeline(
 
       globalProgressPct: globalPct,
       reconciliationNotes,
-      explanation: `Objetivo Quadrimestral (Meta=${meta}/quadrimestre, 3 quadrimestres no ano): Q1=${calcA1}/${meta} (${Math.round(calcS1*100)}%), Q2=${calcA2}/${meta} (${Math.round(calcS2*100)}%), Q3=${calcA3}/${meta} (${Math.round(calcS3*100)}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${3*meta} (${globalPct}%).`
+      explanation: `Objetivo Quadrimestral (Meta=${meta}/quadrimestre, 3 quadrimestres no ano): Q1=${calcA1}/${meta} (YTD ${q1CumPct}%), Q2=${calcA2}/${meta} (YTD ${q2CumPct}%), Q3=${calcA3}/${meta} (YTD ${q3CumPct}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${3*meta} (${globalPct}%).`
     };
   }
 
@@ -457,8 +471,12 @@ export function evaluateObjectiveTimeline(
 
     const calcAF = aF;
 
-    // Total anual esperado = 2 semestres * meta
     const totalExpectedAnnual = 2 * meta;
+    const q1CumPct = Math.round((Math.min(meta, calcA1) / totalExpectedAnnual) * 100);
+    const q2CumPct = Math.round(((Math.min(meta, calcA1) + Math.min(meta, calcA2)) / totalExpectedAnnual) * 100);
+    const q3CumPct = Math.round(((Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3)) / totalExpectedAnnual) * 100);
+
+    // Total anual esperado = 2 semestres * meta
     const completedUnitsYTD = Math.min(meta, calcA1) + Math.min(meta, calcA2) + Math.min(meta, calcA3) + Math.min(meta, calcAF);
     const globalFraction = Math.min(1.0, completedUnitsYTD / totalExpectedAnnual);
     const globalPct = Math.round(globalFraction * 100);
@@ -466,15 +484,15 @@ export function evaluateObjectiveTimeline(
     return {
       q1Achieved: calcA1,
       q1Status: formatStateDisplay(calcS1),
-      q1Percentage: Math.round(calcS1 * 100),
+      q1Percentage: q1CumPct > 0 ? q1CumPct : Math.round(calcS1 * 100),
 
       q2Achieved: calcA2,
       q2Status: formatStateDisplay(calcS2),
-      q2Percentage: Math.round(calcS2 * 100),
+      q2Percentage: q2CumPct > 0 ? q2CumPct : Math.round(calcS2 * 100),
 
       q3Achieved: calcA3,
       q3Status: formatStateDisplay(calcS3),
-      q3Percentage: Math.round(calcS3 * 100),
+      q3Percentage: q3CumPct > 0 ? q3CumPct : Math.round(calcS3 * 100),
 
       finalAchieved: calcAF,
       finalStatus: formatStateDisplay(globalFraction), // Coluna 21: Resultado Global do Objetivo (ex: 50%, 75%, 100%)
@@ -482,7 +500,7 @@ export function evaluateObjectiveTimeline(
 
       globalProgressPct: globalPct,
       reconciliationNotes,
-      explanation: `Objetivo Semestral (Meta=${meta}/semestre, Total Anual=${totalExpectedAnnual}): Q1=${calcA1}/${meta} (${Math.round(calcS1*100)}%), Q2=${calcA2}/${meta} (${Math.round(calcS2*100)}%), Q3=${calcA3}/${meta} (${Math.round(calcS3*100)}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${totalExpectedAnnual} (${globalPct}%).`
+      explanation: `Objetivo Semestral (Meta=${meta}/semestre, Total Anual=${totalExpectedAnnual}): Q1=${calcA1}/${meta} (YTD ${q1CumPct}%), Q2=${calcA2}/${meta} (YTD ${q2CumPct}%), Q3=${calcA3}/${meta} (YTD ${q3CumPct}%) -> Resultado Global (Col 21) = ${completedUnitsYTD}/${totalExpectedAnnual} (${globalPct}%).`
     };
   }
 

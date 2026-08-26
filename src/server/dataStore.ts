@@ -486,8 +486,12 @@ export function submitEvidence(
     [period]: submission
   };
 
+  const normalized = normalizeObjective(obj);
+  const idx = inMemoryObjectives.findIndex((o) => o.id === obj.id);
+  if (idx >= 0) inMemoryObjectives[idx] = normalized;
+
   persistToDisk();
-  return obj;
+  return normalized;
 }
 
 /**

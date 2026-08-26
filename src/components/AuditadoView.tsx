@@ -776,7 +776,7 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
                         <a
                           href={sub?.evidenceLink}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-[#ff6ef6] hover:text-pink-600 underline font-bold inline-flex items-center gap-1"
                         >
                           {sub?.evidenceLink} <ExternalLink className="w-3.5 h-3.5" />
@@ -1235,7 +1235,7 @@ export const AuditadoView: React.FC<AuditadoViewProps> = ({
                         <a
                           href={sub?.evidenceLink}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="text-[#ff6ef6] hover:text-pink-600 underline font-bold inline-flex items-center gap-1"
                         >
                           {sub?.evidenceLink} <ExternalLink className="w-3.5 h-3.5" />

@@ -7,7 +7,9 @@
     "dev": "node start.js",
     "build": "node build-all.js",
     "preview": "node ./node_modules/vite/bin/vite.js preview",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "audit:strix": "node scripts/strix_audit.mjs",
+    "strix": "node scripts/strix_audit.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

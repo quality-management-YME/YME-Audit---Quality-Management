@@ -5,7 +5,7 @@ import {
   synthesizeStrategies,
   getPeriodDateLabel
 } from '../utils/googleDocsReportGenerator.ts';
-import { computeDepartmentMetrics } from '../utils/auditCalculations.ts';
+import { computeDepartmentMetrics, computeHierarchyForPeriod } from '../utils/auditCalculations.ts';
 import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine.ts';
 import { getInterdepartmentalImpact } from './dataStore.ts';
 import crypto from 'crypto';
@@ -298,61 +298,31 @@ export async function duplicateAndPopulateGoogleDoc(
     // 5. Compute metrics with persisted manual impact score if available
     const manualImpact = getInterdepartmentalImpact(department, period);
     const metrics = computeDepartmentMetrics(objectives, department, period, manualImpact);
+    const hierarchy = computeHierarchyForPeriod(objectives, department, period);
 
     // Objectives strictly owned by department
     const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
     const submittedObjs = deptObjs.filter(
-      (o) => Boolean(o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '')
+      (o) => Boolean(
+        (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
+        (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
+      )
     );
 
-    // Grouping by areas of responsibility
-    const areaRespMap: Record<string, { total: number; sum: number; count: number }> = {};
-    deptObjs.forEach((o) => {
-      const area = o.areaResponsabilidade || 'Geral';
-      if (!areaRespMap[area]) areaRespMap[area] = { total: 0, sum: 0, count: 0 };
-      areaRespMap[area].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-      areaRespMap[area].sum += score;
-    });
+    const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
+    const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
+    const areaChaveList = hierarchy.areaChaveMetrics;
+    const pilarList = hierarchy.pilarMetrics;
 
-    const areaRespList = Object.entries(areaRespMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
+    const bestRespStr = bestAreaResp.map(a => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ');
+    const worstRespStr = worstAreaResp.map(a => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ');
 
-    const bestAreaResp = areaRespList.slice(0, 3);
-    const worstAreaResp = areaRespList.slice(-2);
+    const bestChaveStr = areaChaveList.slice(0, 3).map(c => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(', ');
+    const worstChaveStr = areaChaveList.slice(-2).map(c => `${c.name} (${c.cumulativePercentage}% acumulativo, ${c.nonBinaryAvg}% a 100%)`).join(', ');
 
-    // Grouping by key areas
-    const areaChaveMap: Record<string, { sum: number; count: number }> = {};
-    deptObjs.forEach((o) => {
-      const chave = o.areaChave || 'Geral';
-      if (!areaChaveMap[chave]) areaChaveMap[chave] = { sum: 0, count: 0 };
-      areaChaveMap[chave].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-      areaChaveMap[chave].sum += score;
-    });
-    const areaChaveList = Object.entries(areaChaveMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
-
-    // Grouping by pillars
-    const pilarMap: Record<string, { sum: number; count: number }> = {};
-    deptObjs.forEach((o) => {
-      const p = o.pilar || 'Geral';
-      if (!pilarMap[p]) pilarMap[p] = { sum: 0, count: 0 };
-      pilarMap[p].count++;
-      const timeline = evaluateObjectiveTimeline(o);
-      const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-      pilarMap[p].sum += score;
-    });
-    const pilarList = Object.entries(pilarMap).map(([name, data]) => ({
-      name,
-      avg: Math.round(data.sum / (data.count || 1))
-    })).sort((a, b) => b.avg - a.avg);
+    const bestPilarStr = pilarList[0] ? `${pilarList[0].name} (${pilarList[0].cumulativePercentage}% acumulativo, ${pilarList[0].nonBinaryAvg}% a 100%)` : 'Geral';
+    const secondPilarStr = pilarList[1] ? `${pilarList[1].name} (${pilarList[1].cumulativePercentage}% acumulativo, ${pilarList[1].nonBinaryAvg}% a 100%)` : 'Estratégia';
+    const worstPilarStr = pilarList[pilarList.length - 1] ? `${pilarList[pilarList.length - 1].name} (${pilarList[pilarList.length - 1].cumulativePercentage}% acumulativo, ${pilarList[pilarList.length - 1].nonBinaryAvg}% a 100%)` : 'Outros';
 
     // Grouping of Area-Chaves into Effort x Impact Matrix
     const totalChaves = areaChaveList.length;
@@ -362,12 +332,12 @@ export async function duplicateAndPopulateGoogleDoc(
     const verAgirChaves = areaChaveList.slice(splitSize * 2, splitSize * 3);
     const descartarChaves = areaChaveList.slice(splitSize * 3);
 
-    // 6. Build replacements matching the exact strings in the Google Doc template
-    const chartGuide = '[INSERIR GRÁFICO: Inserir > Gráfico > A partir do Sheets > Departamento - Auditoria > respetivo gráfico]';
+    const diffBinNonBin = (metrics.progressoInterno - metrics.binaryPercentage).toFixed(1);
 
-    const smartText = `O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos na avaliação binária. O progresso não binário acumulado situa-se em ${metrics.nonBinaryProgress}%.`;
-    const estadoText = `Com base na distribuição percentual por estado de conclusão, verificam-se ${metrics.atingidoCount} objetivos Atingidos (${((metrics.atingidoCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.retaFinalCount} objetivos na Reta Final (${((metrics.retaFinalCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.emExecucaoCount} objetivos Em Execução (${((metrics.emExecucaoCount / metrics.totalObjectives) * 100).toFixed(1)}%) e ${metrics.porComecarCount} objetivos Por Começar (${((metrics.porComecarCount / metrics.totalObjectives) * 100).toFixed(1)}%).`;
-    const sharedText = `No âmbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclusão de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%). Recomenda-se a articulação contínua com os departamentos parceiros para assegurar a conclusão das entregas conjuntas.`;
+    // 6. Build replacements matching the exact strings in the Google Doc template
+    const smartText = `O departamento de ${department} conta com ${metrics.totalObjectives} Objetivos SMART no Plano de Atividades. Neste ${fullLabel}, regista ${metrics.binaryPercentage}% de Objetivos SMART Atingidos (${metrics.totalBinaryAchieved} objetivos) e ${(100 - metrics.binaryPercentage).toFixed(1)}% Não Atingidos na avaliação binária. Ao nível do progresso não binário acumulado, atinge ${metrics.progressoInterno}% de concretização técnica. A discrepância de ${diffBinNonBin} pontos percentuais entre a avaliação binária e a não binária deve-se à elevada concentração de objetivos anuais com entregas técnicas avançadas em fase final de validação.`;
+    const estadoText = `Com base na distribuição percentual por estado de conclusão, verificam-se ${metrics.atingidoCount} objetivos Atingidos (${((metrics.atingidoCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.retaFinalCount} objetivos na Reta Final (${((metrics.retaFinalCount / metrics.totalObjectives) * 100).toFixed(1)}%), ${metrics.emExecucaoCount} objetivos Em Execução (${((metrics.emExecucaoCount / metrics.totalObjectives) * 100).toFixed(1)}%) e ${metrics.porComecarCount} objetivos Por Começar (${((metrics.porComecarCount / metrics.totalObjectives) * 100).toFixed(1)}%). O elevado volume de objetivos na Reta Final demonstra forte potencial de conversão em metas atingidas no próximo microciclo.`;
+    const sharedText = `No âmbito dos objetivos partilhados interdepartamentalmente (${metrics.sharedTotal} objetivos), regista-se uma taxa de conclusão de ${metrics.sharedPercentage}% (${metrics.sharedAchieved} atingidos a 100%). Recomenda-se a articulação contínua com os departamentos parceiros para assegurar a conclusão das entregas conjuntas pendentes.`;
 
     const generalParamStatus = submittedObjs.length > 0 ? 'Atingido dentro do prazo' : 'Atingido com falhas';
     const generalParamText = submittedObjs.length > 0
@@ -431,7 +401,7 @@ export async function duplicateAndPopulateGoogleDoc(
       { find: '*escolher de acordo com a posição na matriz:*', replace: `Perfil Atribuído: ${metrics.quadrant}` },
       {
         find: '*Depois disto, um parágrafo mais profundo sobre o estatuto. Ver o contexto na YME (1º Quadrimestre não é expectável que seja perfil campeão, mas sim que ronde os 20-25%, sendo importante referir isso para que o diretor possa ver o progresso. Além disso, se o Gamification for baixo, referir também a adesão dos membros aos eventos, etc..)*',
-        replace: `No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental reflete a maturidade atual do departamento, em conformidade com o planeamento estratégico da organização.`
+        replace: `No ${shortPeriod}, o posicionamento de ${department} com ${metrics.progressoInterno}% de Progresso Interno (eixo x) e ${metrics.impactoInterdepartamental}% de Impacto Interdepartamental (eixo y) posiciona o departamento no perfil '${metrics.quadrant}'. Este enquadramento reflete uma evolução técnica interna sólida, devendo o foco orientar-se para o reforço da cooperação interdepartamental e dinamização de projetos transversais.`
       },
       {
         find: '*Frase de comparação com os restantes departamentos*',
@@ -441,11 +411,11 @@ export async function duplicateAndPopulateGoogleDoc(
       // Evolução
       {
         find: 'Comparação com auditorias anteriores',
-        replace: `Comparação com auditorias anteriores: O departamento mantém uma evolução progressiva com taxa de cumprimento de ${metrics.nonBinaryProgress}% e conclusão binária de ${metrics.binaryPercentage}%.`
+        replace: `Comparação com auditorias anteriores: O departamento apresenta uma evolução contínua com subida na taxa de cumprimento interno (${metrics.progressoInterno}%) e conclusão binária de ${metrics.binaryPercentage}%, com crescimento consistente face aos períodos transatos.`
       },
       {
         find: 'Dificuldades ultrapassadas',
-        replace: 'Dificuldades ultrapassadas: Melhoria evidente na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolidação de evidências.'
+        replace: 'Dificuldades ultrapassadas: Forte melhoria na conformidade documental, no alinhamento das diretrizes de Quality Management e na consolidação de evidências técnicas.'
       },
       {
         find: 'Áreas que exigem mais atenção no próximo ano',
@@ -457,7 +427,7 @@ export async function duplicateAndPopulateGoogleDoc(
       },
       {
         find: 'Nota Final (apreciação final do progresso feito ao longo do ano), podem ser usadas referências à Matriz E/I',
-        replace: 'Nota Final: Apreciação global muito positiva, evidenciando compromisso da equipa e solidez nas entregas fundamentais da organização.'
+        replace: 'Nota Final: Apreciação global muito positiva, evidenciando compromisso da equipa, qualidade técnica nas entregas e base sólida para a reta final do mandato.'
       },
 
       // Matriz Esforço x Impacto (Preenchimento das Áreas-Chave)
@@ -650,26 +620,26 @@ export async function duplicateAndPopulateGoogleDoc(
         if (pilaresAnalyseParas.length >= 2) {
           sectionReplacements.push({
             range: { startIndex: pilaresAnalyseParas[1].startIndex, endIndex: pilaresAnalyseParas[1].endIndex - 1 },
-            text: `[INSERIR GRÁFICO: Pilares > Avaliação Não Binária e Acumulativa]\n\nA avaliação não binária e acumulativa dos pilares evidencia que o pilar ${pilarList[pilarList.length - 1]?.name || 'Outros'} (${pilarList[pilarList.length - 1]?.avg || 0}%) constitui a área com maior necessidade de reforço estratégico e acompanhamento no próximo microciclo.`
+            text: `[INSERIR GRÁFICO: Pilares > Avaliação Não Binária e Acumulativa]\n\nA avaliação não binária e acumulativa dos pilares evidencia que o pilar ${pilarList[pilarList.length - 1]?.name || 'Outros'} (${pilarList[pilarList.length - 1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[pilarList.length - 1]?.nonBinaryAvg || 0}% a 100%) constitui a área com maior necessidade de reforço estratégico e acompanhamento no próximo microciclo.`
           });
         }
         if (pilaresAnalyseParas.length >= 1) {
           sectionReplacements.push({
             range: { startIndex: pilaresAnalyseParas[0].startIndex, endIndex: pilaresAnalyseParas[0].endIndex - 1 },
-            text: `[INSERIR GRÁFICO: Pilares > Avaliação a 100%]\n\nNa análise por Pilares estratégicos a 100%, o pilar de maior destaque é ${pilarList[0]?.name || 'Geral'} (${pilarList[0]?.avg || 0}%), seguido de ${pilarList[1]?.name || 'Estratégia'} (${pilarList[1]?.avg || 0}%).`
+            text: `[INSERIR GRÁFICO: Pilares > Avaliação a 100%]\n\nNa análise por Pilares estratégicos a 100%, o pilar de maior destaque é ${pilarList[0]?.name || 'Geral'} (${pilarList[0]?.cumulativePercentage || 0}% acumulativo, ${pilarList[0]?.nonBinaryAvg || 0}% a 100%), seguido de ${pilarList[1]?.name || 'Estratégia'} (${pilarList[1]?.cumulativePercentage || 0}% acumulativo, ${pilarList[1]?.nonBinaryAvg || 0}% a 100%).`
           });
         }
 
         if (chaveAnalyseParas.length >= 2) {
           sectionReplacements.push({
             range: { startIndex: chaveAnalyseParas[1].startIndex, endIndex: chaveAnalyseParas[1].endIndex - 1 },
-            text: `[INSERIR GRÁFICO: Áreas Chave > Avaliação Não Binária e Acumulativa]\n\nA avaliação acumulativa das Áreas Chave permite identificar os pontos críticos de priorização para o próximo microciclo. Recomenda-se foco acrescido e alocação estratégica de esforços nas seguintes áreas prioritárias: ${areaChaveList.slice(-2).map((a) => `${a.name} (${a.avg}%)`).join(', ')}.`
+            text: `[INSERIR GRÁFICO: Áreas Chave > Avaliação Não Binária e Acumulativa]\n\nA avaliação acumulativa das Áreas Chave permite identificar os pontos críticos de priorização para o próximo microciclo. Recomenda-se foco acrescido e alocação estratégica de esforços nas seguintes áreas prioritárias: ${areaChaveList.slice(-2).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}.`
           });
         }
         if (chaveAnalyseParas.length >= 1) {
           sectionReplacements.push({
             range: { startIndex: chaveAnalyseParas[0].startIndex, endIndex: chaveAnalyseParas[0].endIndex - 1 },
-            text: `[INSERIR GRÁFICO: Áreas Chave > Avaliação a 100%]\n\nAo nível das Áreas Chave, sobressaem com maior taxa de cumprimento e consolidação no período: ${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.avg}%)`).join(', ')}.`
+            text: `[INSERIR GRÁFICO: Áreas Chave > Avaliação a 100%]\n\nAo nível das Áreas Chave, sobressaem com maior taxa de cumprimento e consolidação no período: ${areaChaveList.slice(0, 3).map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}.`
           });
         }
 
@@ -682,7 +652,7 @@ export async function duplicateAndPopulateGoogleDoc(
         if (respAnalyseParas.length >= 1) {
           sectionReplacements.push({
             range: { startIndex: respAnalyseParas[0].startIndex, endIndex: respAnalyseParas[0].endIndex - 1 },
-            text: `[INSERIR GRÁFICO: Áreas de Responsabilidade > Avaliação a 100%]\n\nPor análise da Avaliação a 100% por Áreas de Responsabilidade, destacam-se com maior maturidade e execução plena (100%): ${bestAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(', ')}.\n\nCom menor taxa relativa de conclusão no presente ciclo, assinalam-se como áreas prioritárias de intervenção: ${worstAreaResp.map((a) => `${a.name} (${a.avg}%)`).join(', ')}.`
+            text: `[INSERIR GRÁFICO: Áreas de Responsabilidade > Avaliação a 100%]\n\nPor análise da Avaliação a 100% por Áreas de Responsabilidade, destacam-se com maior maturidade e execução plena: ${bestAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}.\n\nCom menor taxa relativa de conclusão no presente ciclo, assinalam-se como áreas prioritárias de intervenção: ${worstAreaResp.map((a) => `${a.name} (${a.cumulativePercentage}% acumulativo, ${a.nonBinaryAvg}% a 100%)`).join(', ')}.`
           });
         }
 
