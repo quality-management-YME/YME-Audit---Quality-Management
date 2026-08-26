@@ -716,8 +716,8 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
 
                       return (
                         <div key={obj.id} className="p-4 bg-gray-50 border border-slate-200 rounded-xl space-y-3">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <div>
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                            <div className="space-y-1 flex-1">
                               <div className="flex items-center gap-2">
                                 <span className="font-mono font-bold text-xs bg-[#151e33] text-white px-2 py-0.5 rounded">
                                   {obj.id}
@@ -747,6 +747,40 @@ export const AuditorView: React.FC<AuditorViewProps> = ({
                               <h4 className="font-bold text-sm text-[#151e33] mt-1.5">
                                 {obj.title}
                               </h4>
+
+                              {sub?.evidenceLink && (
+                                <a
+                                  href={sub.evidenceLink}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#ff6ef6] hover:text-pink-600 underline text-xs font-bold inline-flex items-center gap-1 mt-1"
+                                >
+                                  Abrir Evidência Submetida <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+
+                              {/* AUDITADO COMMENT DISPLAY */}
+                              {typeof sub?.notes === 'string' && sub.notes.trim() !== '' ? (
+                                <div className="mt-2 p-3 bg-blue-50/90 border-l-4 border-blue-600 rounded-r text-xs text-slate-800 space-y-0.5">
+                                  <span className="font-bold text-blue-900 uppercase tracking-wider text-xs flex items-center gap-1">
+                                    <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                                    Comentário do Auditado:
+                                  </span>
+                                  <p className="italic font-medium text-slate-700">
+                                    "{sub.notes}"
+                                  </p>
+                                </div>
+                              ) : (
+                                <div className="mt-2 p-2.5 bg-slate-100 border-l-4 border-slate-300 rounded-r text-xs text-slate-600 space-y-0.5">
+                                  <span className="font-bold text-slate-700 uppercase tracking-wider text-[11px] flex items-center gap-1">
+                                    <MessageSquare className="w-3.5 h-3.5 text-slate-500" />
+                                    Comentário do Auditado:
+                                  </span>
+                                  <p className="italic text-slate-500 text-[11px]">
+                                    Sem comentário submetido.
+                                  </p>
+                                </div>
+                              )}
                             </div>
 
                             <div className="shrink-0 flex items-center gap-2">
