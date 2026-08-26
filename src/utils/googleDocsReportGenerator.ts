@@ -33,7 +33,7 @@ export function getPeriodDateLabel(period: AuditPeriod, year: number = 2026): { 
 /**
  * Synthesizes "Aspetos a destacar" for a submitted objective
  * Strictly only includes criteria with < 100% (Não Cumpre / Parcial).
- * Never includes auditado's raw private notes.
+ * Never includes auditor or auditado comments (comments belong exclusively to Estratégias).
  */
 export function synthesizeAspectsToHighlight(obj: SMARTObjective, period: AuditPeriod): string {
   const sub = obj.submissions?.[period];
@@ -52,7 +52,7 @@ export function synthesizeAspectsToHighlight(obj: SMARTObjective, period: AuditP
         flaws.push(`Não cumpre ${critName}`);
       } else if (rating === 'Parcial') {
         const pct = typeof entry === 'object' && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : '';
-        flaws.push(`Cumprimento parcial em ${critName}${pct}`);
+        flaws.push(`Não cumpre ${critName}${pct}`);
       }
     });
   }
@@ -68,18 +68,28 @@ export function synthesizeAspectsToHighlight(obj: SMARTObjective, period: AuditP
         flaws.push(`Conteúdo não cumpre ${critName}`);
       } else if (rating === 'Parcial') {
         const pct = typeof entry === 'object' && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : '';
-        flaws.push(`Conteúdo parcial em ${critName}${pct}`);
+        flaws.push(`Conteúdo não cumpre ${critName}${pct}`);
       }
     });
   }
 
-  // 3. Check activity execution (< 100%)
+  // 3. Fallback for Eligible Document where score < 100 but no individual criteria breakdown was recorded
+  if (sub.submissionType === 'Documento Elegível' || obj.tipoAtividade === 'Documento') {
+    const timeline = evaluateObjectiveTimeline(obj);
+    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
+    const finalScore = sub.finalDocumentScore ?? sub.formattingEvaluation?.score ?? score;
+    if (finalScore < 100 && flaws.length === 0) {
+      flaws.push(`Não cumpre critérios de formatação (${finalScore}%)`);
+    }
+  }
+
+  // 4. Check activity execution (< 100%)
   if (sub.submissionType === 'Atividade Simples') {
     const timeline = evaluateObjectiveTimeline(obj);
     const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
     const achieved = period === 'Q1' ? timeline.q1Achieved : period === 'Q2' ? timeline.q2Achieved : period === 'Q3' ? timeline.q3Achieved : timeline.finalAchieved;
     if (score < 100 && achieved < obj.resultadoChave) {
-      flaws.push(`Execução parcial: registados ${achieved} de ${obj.resultadoChave} previstos.`);
+      flaws.push(`Execução parcial: registados ${achieved} de ${obj.resultadoChave} previstos (${score}%)`);
     }
   }
 
@@ -131,13 +141,15 @@ export function synthesizeStrategies(obj: SMARTObjective, period: AuditPeriod, s
   // 4. Default actionable recommendations if no custom comment was entered
   if (strategies.length === 0) {
     if (sub.formattingEvaluation?.criteria) {
-      const hasIndiceFlaw = sub.formattingEvaluation.criteria['crit_indice']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['crit_indice']?.rating === 'Parcial';
-      const hasMargemFlaw = sub.formattingEvaluation.criteria['crit_margens']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['crit_margens']?.rating === 'Parcial';
-      const hasTipografiaFlaw = sub.formattingEvaluation.criteria['crit_tipografia']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['crit_tipografia']?.rating === 'Parcial';
+      const hasCapaFlaw = sub.formattingEvaluation.criteria['capa']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['capa']?.rating === 'Parcial';
+      const hasEstruturaFlaw = sub.formattingEvaluation.criteria['estrutura']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['estrutura']?.rating === 'Parcial';
+      const hasTipografiaFlaw = sub.formattingEvaluation.criteria['tipografia']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['tipografia']?.rating === 'Parcial';
+      const hasEspacamentosFlaw = sub.formattingEvaluation.criteria['espacamentos']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['espacamentos']?.rating === 'Parcial';
 
-      if (hasIndiceFlaw) strategies.push('Garantir atualização automática do índice e paginação rigorosa antes da submissão.');
-      if (hasMargemFlaw) strategies.push('Ajustar margens e cabeçalhos em conformidade com o Manual de Normas Gráficas YME.');
-      if (hasTipografiaFlaw) strategies.push('Rever tipografia institucional (Open Sans) e tamanhos de título.');
+      if (hasCapaFlaw) strategies.push('Garantir conformidade com as normas da capa YME (logótipo, data, versão e sem numeração).');
+      if (hasEstruturaFlaw) strategies.push('Garantir atualização automática do índice e paginação rigorosa antes da submissão.');
+      if (hasTipografiaFlaw) strategies.push('Rever tipografia institucional (Open Sans), cores institucionais e alinhamento do texto.');
+      if (hasEspacamentosFlaw) strategies.push('Ajustar espaçamentos (1,4 entrelinhas, quebras de página entre temas e linhas em branco nos subtítulos).');
     }
 
     if (sub.contentEvaluation?.criteria) {

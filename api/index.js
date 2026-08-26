@@ -21972,7 +21972,7 @@ function synthesizeAspectsToHighlight(obj, period) {
         flaws.push(`N\xE3o cumpre ${critName}`);
       } else if (rating === "Parcial") {
         const pct = typeof entry === "object" && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : "";
-        flaws.push(`Cumprimento parcial em ${critName}${pct}`);
+        flaws.push(`N\xE3o cumpre ${critName}${pct}`);
       }
     });
   }
@@ -21985,16 +21985,24 @@ function synthesizeAspectsToHighlight(obj, period) {
         flaws.push(`Conte\xFAdo n\xE3o cumpre ${critName}`);
       } else if (rating === "Parcial") {
         const pct = typeof entry === "object" && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : "";
-        flaws.push(`Conte\xFAdo parcial em ${critName}${pct}`);
+        flaws.push(`Conte\xFAdo n\xE3o cumpre ${critName}${pct}`);
       }
     });
+  }
+  if (sub.submissionType === "Documento Eleg\xEDvel" || obj.tipoAtividade === "Documento") {
+    const timeline = evaluateObjectiveTimeline(obj);
+    const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
+    const finalScore = sub.finalDocumentScore ?? sub.formattingEvaluation?.score ?? score;
+    if (finalScore < 100 && flaws.length === 0) {
+      flaws.push(`N\xE3o cumpre crit\xE9rios de formata\xE7\xE3o (${finalScore}%)`);
+    }
   }
   if (sub.submissionType === "Atividade Simples") {
     const timeline = evaluateObjectiveTimeline(obj);
     const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
     const achieved = period === "Q1" ? timeline.q1Achieved : period === "Q2" ? timeline.q2Achieved : period === "Q3" ? timeline.q3Achieved : timeline.finalAchieved;
     if (score < 100 && achieved < obj.resultadoChave) {
-      flaws.push(`Execu\xE7\xE3o parcial: registados ${achieved} de ${obj.resultadoChave} previstos.`);
+      flaws.push(`Execu\xE7\xE3o parcial: registados ${achieved} de ${obj.resultadoChave} previstos (${score}%)`);
     }
   }
   if (flaws.length === 0) {
@@ -22026,12 +22034,14 @@ function synthesizeStrategies(obj, period, scoreOverride) {
   }
   if (strategies.length === 0) {
     if (sub.formattingEvaluation?.criteria) {
-      const hasIndiceFlaw = sub.formattingEvaluation.criteria["crit_indice"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["crit_indice"]?.rating === "Parcial";
-      const hasMargemFlaw = sub.formattingEvaluation.criteria["crit_margens"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["crit_margens"]?.rating === "Parcial";
-      const hasTipografiaFlaw = sub.formattingEvaluation.criteria["crit_tipografia"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["crit_tipografia"]?.rating === "Parcial";
-      if (hasIndiceFlaw) strategies.push("Garantir atualiza\xE7\xE3o autom\xE1tica do \xEDndice e pagina\xE7\xE3o rigorosa antes da submiss\xE3o.");
-      if (hasMargemFlaw) strategies.push("Ajustar margens e cabe\xE7alhos em conformidade com o Manual de Normas Gr\xE1ficas YME.");
-      if (hasTipografiaFlaw) strategies.push("Rever tipografia institucional (Open Sans) e tamanhos de t\xEDtulo.");
+      const hasCapaFlaw = sub.formattingEvaluation.criteria["capa"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["capa"]?.rating === "Parcial";
+      const hasEstruturaFlaw = sub.formattingEvaluation.criteria["estrutura"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["estrutura"]?.rating === "Parcial";
+      const hasTipografiaFlaw = sub.formattingEvaluation.criteria["tipografia"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["tipografia"]?.rating === "Parcial";
+      const hasEspacamentosFlaw = sub.formattingEvaluation.criteria["espacamentos"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["espacamentos"]?.rating === "Parcial";
+      if (hasCapaFlaw) strategies.push("Garantir conformidade com as normas da capa YME (log\xF3tipo, data, vers\xE3o e sem numera\xE7\xE3o).");
+      if (hasEstruturaFlaw) strategies.push("Garantir atualiza\xE7\xE3o autom\xE1tica do \xEDndice e pagina\xE7\xE3o rigorosa antes da submiss\xE3o.");
+      if (hasTipografiaFlaw) strategies.push("Rever tipografia institucional (Open Sans), cores institucionais e alinhamento do texto.");
+      if (hasEspacamentosFlaw) strategies.push("Ajustar espa\xE7amentos (1,4 entrelinhas, quebras de p\xE1gina entre temas e linhas em branco nos subt\xEDtulos).");
     }
     if (sub.contentEvaluation?.criteria) {
       const hasContentFlaw = Object.values(sub.contentEvaluation.criteria).some((c) => c.rating === "N\xE3o Cumpre" || c.rating === "Parcial");

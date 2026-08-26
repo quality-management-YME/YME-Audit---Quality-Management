@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-08-26T16:53:31.194Z",
+  "updatedAt": "2026-08-26T17:36:19.357Z",
   "quadrimestres": [
     {
       "period": "Q1",
@@ -9056,7 +9056,7 @@
           "department": "Digital Development",
           "evidenceLink": "https://docs.google.com/document/d/test-doc-evidence",
           "notes": "",
-          "submittedAt": "2026-08-26T16:53:26.026Z",
+          "submittedAt": "2026-08-26T17:36:19.357Z",
           "submittedBy": "Auditado",
           "incrementAchieved": 1,
           "submissionType": "Documento Elegível"
@@ -13039,7 +13039,7 @@
           "department": "Digital Development",
           "evidenceLink": "https://docs.google.com/spreadsheets/d/test-meta-direta-evidence",
           "notes": "Comprovativo de conclusão da meta direta Q3 — Executado com sucesso.",
-          "submittedAt": "2026-08-26T16:53:26.020Z",
+          "submittedAt": "2026-08-26T17:36:19.351Z",
           "submittedBy": "Auditado",
           "incrementAchieved": 1,
           "submissionType": "Atividade Simples"
