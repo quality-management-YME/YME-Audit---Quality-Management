@@ -6,7 +6,7 @@ import {
   QuadrimestreControl,
   ActivityType
 } from '../types';
-import { ALL_DEPARTMENTS } from '../data/initialData';
+import { ALL_DEPARTMENTS } from '../data/constants';
 import { parseExcelOrCsvFile, ParsedRowResult } from '../utils/excelParser';
 import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
 import {

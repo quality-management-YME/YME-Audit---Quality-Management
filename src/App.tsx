@@ -9,23 +9,25 @@ import {
   ContentEvaluation,
   QuadrimestreControl
 } from './types';
-import { initialObjectives, INITIAL_QUADRIMESTRES } from './data/initialData';
+import { INITIAL_QUADRIMESTRES } from './data/constants';
 import { sampleEligibleDocuments } from './utils/auditCalculations';
 import { evaluateObjectiveTimeline } from './utils/auditEvaluationEngine';
 import { getStoredToken, clearStoredToken, fetchSessionApi, logoutApi } from './utils/authUtils';
 import { LoginPortal } from './components/LoginPortal';
 import { Header } from './components/Header';
-import { AuditadoView } from './components/AuditadoView';
-import { AuditorView } from './components/AuditorView';
-import { ConsolidatedDashboard } from './components/ConsolidatedDashboard';
-import { EditorView } from './components/EditorView';
 import { RotateCcw, AlertTriangle, X, Check } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 
+// Code-split heavy views to make initial bundle lightning fast
+const AuditadoView = React.lazy(() => import('./components/AuditadoView').then((m) => ({ default: m.AuditadoView })));
+const AuditorView = React.lazy(() => import('./components/AuditorView').then((m) => ({ default: m.AuditorView })));
+const ConsolidatedDashboard = React.lazy(() => import('./components/ConsolidatedDashboard').then((m) => ({ default: m.ConsolidatedDashboard })));
+const EditorView = React.lazy(() => import('./components/EditorView').then((m) => ({ default: m.EditorView })));
+
 export default function App() {
   // Objectives and Quadrimestres State (Single source of truth synced with Backend)
-  const [objectives, setObjectives] = useState<SMARTObjective[]>(initialObjectives);
+  const [objectives, setObjectives] = useState<SMARTObjective[]>([]);
   const [quadrimestres, setQuadrimestres] = useState<QuadrimestreControl[]>(INITIAL_QUADRIMESTRES);
   const [concludedAudits, setConcludedAudits] = useState<Record<string, any>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -121,11 +123,12 @@ export default function App() {
           if (session.department) setSelectedDept(session.department);
           if (session.period) setSelectedPeriod(session.period);
           setActiveTab(session.role === 'Auditado' ? 'plano' : session.role === 'Auditor' ? 'auditoria' : 'plano');
+
+          await Promise.all([loadObjectives(), loadQuadrimestres(), loadAuditConclusions()]);
         }
       } catch (err) {
         console.error('Session verify failed:', err);
       } finally {
-        await Promise.all([loadObjectives(), loadQuadrimestres(), loadAuditConclusions()]);
         setIsLoading(false);
       }
     }
@@ -586,72 +589,81 @@ export default function App() {
 
       {/* Main View Area */}
       <main className="flex-1 pb-16">
-        
-        {/* AUDITADO VIEW */}
-        {role === 'Auditado' && (
-          <AuditadoView
-            objectives={objectives}
-            selectedDept={selectedDept}
-            selectedPeriod={selectedPeriod}
-            quadrimestres={quadrimestres}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            onSubmitEvidence={handleSubmitEvidence}
-            onSubmitBatchEvidence={handleSubmitBatchEvidence}
-            onDeleteSubmission={handleDeleteSubmission}
-          />
-        )}
+        <React.Suspense
+          fallback={
+            <div className="flex items-center justify-center p-16 text-slate-500 font-bold text-xs uppercase tracking-wider">
+              <div className="text-center space-y-3">
+                <img src="/assets/yme_logo.png" alt="YME" className="w-10 h-10 mx-auto bg-white p-1 rounded-xl shadow-sm animate-pulse" />
+                <span className="text-slate-600 block font-bold">A carregar módulo...</span>
+              </div>
+            </div>
+          }
+        >
+          {/* AUDITADO VIEW */}
+          {role === 'Auditado' && (
+            <AuditadoView
+              objectives={objectives}
+              selectedDept={selectedDept}
+              selectedPeriod={selectedPeriod}
+              quadrimestres={quadrimestres}
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              onSubmitEvidence={handleSubmitEvidence}
+              onSubmitBatchEvidence={handleSubmitBatchEvidence}
+              onDeleteSubmission={handleDeleteSubmission}
+            />
+          )}
 
-        {/* AUDITOR VIEW */}
-        {role === 'Auditor' && (
-          <>
-            {activeTab === 'auditoria' && (
-              <AuditorView
-                objectives={objectives}
-                selectedDept={selectedDept}
-                selectedPeriod={selectedPeriod}
-                quadrimestres={quadrimestres}
-                onToggleSubmissionsLock={handleToggleSubmissionsLock}
-                isAuditConcluded={isAuditConcluded}
-                onUpdateSubmissionType={handleUpdateSubmissionType}
-                onUpdateActivityMetric={handleUpdateActivityMetric}
-                onUnlockAudit={handleUnlockAudit}
-                onSaveUnifiedAudit={handleSaveUnifiedAudit}
-                onSaveFormattingAudit={(id, p, f) => handleSaveUnifiedAudit(id, p, f, { criteria: {}, score: 0, evaluatedAt: '', evaluator: '' }, false)}
-                onSaveContentAudit={(id, p, c, s) => handleSaveUnifiedAudit(id, p, { criteria: {}, score: 0, evaluatedAt: '', evaluator: '' }, c, s)}
-                onSampleRandom25={handleSampleRandom25}
-                onConcludeAudit={handleConcludeAudit}
-                onReopenAudit={handleReopenAudit}
-              />
-            )}
-
-            {activeTab === 'dashboard' && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <ConsolidatedDashboard
+          {/* AUDITOR VIEW */}
+          {role === 'Auditor' && (
+            <>
+              {activeTab === 'auditoria' && (
+                <AuditorView
                   objectives={objectives}
                   selectedDept={selectedDept}
                   selectedPeriod={selectedPeriod}
+                  quadrimestres={quadrimestres}
+                  onToggleSubmissionsLock={handleToggleSubmissionsLock}
+                  isAuditConcluded={isAuditConcluded}
+                  onUpdateSubmissionType={handleUpdateSubmissionType}
+                  onUpdateActivityMetric={handleUpdateActivityMetric}
+                  onUnlockAudit={handleUnlockAudit}
+                  onSaveUnifiedAudit={handleSaveUnifiedAudit}
+                  onSaveFormattingAudit={(id, p, f) => handleSaveUnifiedAudit(id, p, f, { criteria: {}, score: 0, evaluatedAt: '', evaluator: '' }, false)}
+                  onSaveContentAudit={(id, p, c, s) => handleSaveUnifiedAudit(id, p, { criteria: {}, score: 0, evaluatedAt: '', evaluator: '' }, c, s)}
+                  onSampleRandom25={handleSampleRandom25}
+                  onConcludeAudit={handleConcludeAudit}
+                  onReopenAudit={handleReopenAudit}
                 />
-              </div>
-            )}
-          </>
-        )}
+              )}
 
-        {/* EDITOR VIEW */}
-        {role === 'Editor' && (
-          <EditorView
-            objectives={objectives}
-            onSaveObjective={handleSaveObjective}
-            onImportObjectives={handleImportObjectives}
-            quadrimestres={quadrimestres}
-            onToggleQuadrimestreLock={handleToggleQuadrimestreLock}
-            onResetAllData={handleFullReset}
-            onResetAuditData={handleResetAuditData}
-            activeSubTab={activeTab as any}
-            setActiveSubTab={setActiveTab as any}
-          />
-        )}
+              {activeTab === 'dashboard' && (
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                  <ConsolidatedDashboard
+                    objectives={objectives}
+                    selectedDept={selectedDept}
+                    selectedPeriod={selectedPeriod}
+                  />
+                </div>
+              )}
+            </>
+          )}
 
+          {/* EDITOR VIEW */}
+          {role === 'Editor' && (
+            <EditorView
+              objectives={objectives}
+              onSaveObjective={handleSaveObjective}
+              onImportObjectives={handleImportObjectives}
+              quadrimestres={quadrimestres}
+              onToggleQuadrimestreLock={handleToggleQuadrimestreLock}
+              onResetAllData={handleFullReset}
+              onResetAuditData={handleResetAuditData}
+              activeSubTab={activeTab as any}
+              setActiveSubTab={setActiveTab as any}
+            />
+          )}
+        </React.Suspense>
       </main>
 
       {/* MODAL: RESTAURAR BASE DE DADOS COMPLETA (EDITOR ONLY) */}

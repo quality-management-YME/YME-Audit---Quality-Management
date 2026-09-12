@@ -1,4 +1,3 @@
-import type { Request, Response } from 'express';
 import {
   validateCredentials,
   createSession,
@@ -129,6 +128,22 @@ export function extractApiRoute(req: any): string {
   return rawUrl;
 }
 
+// In-memory sliding rate limiter for authentication
+const loginAttempts = new Map<string, { count: number; resetTime: number }>();
+function checkLoginRateLimit(ipKey: string): boolean {
+  const now = Date.now();
+  const record = loginAttempts.get(ipKey);
+  if (!record || now > record.resetTime) {
+    loginAttempts.set(ipKey, { count: 1, resetTime: now + 60000 });
+    return true;
+  }
+  if (record.count >= 15) {
+    return false; // Limit exceeded: max 15 login attempts per minute per IP
+  }
+  record.count += 1;
+  return true;
+}
+
 /**
  * Handle incoming API requests in a unified manner
  */
@@ -170,6 +185,12 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
 
   // 2. Auth: Login
   if (url === '/api/auth/login' && method === 'POST') {
+    const clientIp = req.headers?.['x-forwarded-for'] || req.socket?.remoteAddress || 'client';
+    if (!checkLoginRateLimit(String(clientIp))) {
+      sendJson(429, { error: 'Demasiadas tentativas de início de sessão. Por favor aguarde 1 minuto.' });
+      return true;
+    }
+
     const body = await parseJsonBody(req);
     const { role, department, period, password } = body;
 
@@ -241,9 +262,19 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
 
   // 6. Objectives: Get
   if (url === '/api/objectives' && method === 'GET') {
-    let filterDept = undefined;
+    let filterDept: any = undefined;
     if (session && session.role === 'Auditado' && session.department) {
       filterDept = session.department;
+    } else {
+      try {
+        const rawUrl = req.url || '';
+        const qIdx = rawUrl.indexOf('?');
+        if (qIdx !== -1) {
+          const searchParams = new URLSearchParams(rawUrl.slice(qIdx));
+          const dept = searchParams.get('department');
+          if (dept && dept !== 'TODOS') filterDept = dept;
+        }
+      } catch {}
     }
     const objectives = getObjectives(filterDept);
     sendJson(200, { success: true, objectives });

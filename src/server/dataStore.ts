@@ -209,7 +209,7 @@ export function persistToDisk() {
  * Get objectives list (strictly filtered by primary department)
  */
 export function getObjectives(department?: DepartmentName): SMARTObjective[] {
-  if (inMemoryObjectives.length === 0 && !fs.existsSync(DATA_FILE)) {
+  if (inMemoryObjectives.length === 0) {
     initDataStore();
   }
   if (department) {

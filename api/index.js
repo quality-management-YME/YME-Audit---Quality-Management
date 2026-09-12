@@ -128,6 +128,31 @@ function checkPermission(session, action, targetDept) {
 import fs from "fs";
 import path from "path";
 
+// src/data/constants.ts
+var INITIAL_QUADRIMESTRES = [
+  {
+    period: "Q1",
+    label: "1.\xBA Quadrimestre",
+    locked: true
+  },
+  {
+    period: "Q2",
+    label: "2.\xBA Quadrimestre",
+    locked: true
+  },
+  {
+    period: "Q3",
+    label: "3.\xBA Quadrimestre",
+    locked: false,
+    submissionsLocked: false
+  },
+  {
+    period: "Final",
+    label: "Auditoria Final",
+    locked: false
+  }
+];
+
 // src/data/initialData.ts
 var INITIAL_SMART_OBJECTIVES = [
   {
@@ -20317,28 +20342,6 @@ var INITIAL_SMART_OBJECTIVES = [
   }
 ];
 var initialObjectives = INITIAL_SMART_OBJECTIVES;
-var INITIAL_QUADRIMESTRES = [
-  {
-    "period": "Q1",
-    "label": "1.\xBA Quadrimestre",
-    "locked": true
-  },
-  {
-    "period": "Q2",
-    "label": "2.\xBA Quadrimestre",
-    "locked": true
-  },
-  {
-    "period": "Q3",
-    "label": "3.\xBA Quadrimestre",
-    "locked": false
-  },
-  {
-    "period": "Final",
-    "label": "Auditoria Final",
-    "locked": false
-  }
-];
 
 // src/utils/auditEvaluationEngine.ts
 function normalizeStateToDecimal(val, meta = 1, isActivityAnnual = false) {
@@ -21008,7 +21011,7 @@ function persistToDisk() {
   }
 }
 function getObjectives(department) {
-  if (inMemoryObjectives.length === 0 && !fs.existsSync(DATA_FILE)) {
+  if (inMemoryObjectives.length === 0) {
     initDataStore();
   }
   if (department) {
@@ -22766,6 +22769,20 @@ function extractApiRoute(req) {
   }
   return rawUrl;
 }
+var loginAttempts = /* @__PURE__ */ new Map();
+function checkLoginRateLimit(ipKey) {
+  const now = Date.now();
+  const record = loginAttempts.get(ipKey);
+  if (!record || now > record.resetTime) {
+    loginAttempts.set(ipKey, { count: 1, resetTime: now + 6e4 });
+    return true;
+  }
+  if (record.count >= 15) {
+    return false;
+  }
+  record.count += 1;
+  return true;
+}
 async function handleApiRequest(req, res) {
   const url = extractApiRoute(req);
   const method = req.method;
@@ -22798,6 +22815,11 @@ async function handleApiRequest(req, res) {
     return true;
   }
   if (url === "/api/auth/login" && method === "POST") {
+    const clientIp = req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "client";
+    if (!checkLoginRateLimit(String(clientIp))) {
+      sendJson(429, { error: "Demasiadas tentativas de in\xEDcio de sess\xE3o. Por favor aguarde 1 minuto." });
+      return true;
+    }
     const body = await parseJsonBody(req);
     const { role, department, period, password } = body;
     if (!role || !password) {
@@ -22859,6 +22881,17 @@ async function handleApiRequest(req, res) {
     let filterDept = void 0;
     if (session && session.role === "Auditado" && session.department) {
       filterDept = session.department;
+    } else {
+      try {
+        const rawUrl = req.url || "";
+        const qIdx = rawUrl.indexOf("?");
+        if (qIdx !== -1) {
+          const searchParams = new URLSearchParams(rawUrl.slice(qIdx));
+          const dept = searchParams.get("department");
+          if (dept && dept !== "TODOS") filterDept = dept;
+        }
+      } catch {
+      }
     }
     const objectives = getObjectives(filterDept);
     sendJson(200, { success: true, objectives });

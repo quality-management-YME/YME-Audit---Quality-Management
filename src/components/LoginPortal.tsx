@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { UserRole, AuditPeriod, DepartmentName, QuadrimestreControl } from '../types';
-import { ALL_DEPARTMENTS } from '../data/initialData';
+import { ALL_DEPARTMENTS } from '../data/constants';
 import { loginApi } from '../utils/authUtils';
 import { ShieldCheck, UserCheck, FolderTree, Lock, ArrowRight, AlertCircle, Sparkles } from 'lucide-react';
 
