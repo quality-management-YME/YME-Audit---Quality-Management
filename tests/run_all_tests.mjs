@@ -4,7 +4,7 @@ const testFiles = [
   'tests/test_stateless_auth.mjs',
   'tests/test_concurrency_and_db.mjs',
   'tests/test_serverless_entry.mjs',
-  'tests/test_strix_security_audit.mjs',
+  'scripts/strix_audit.mjs',
   'tests/test_surgical_fixes_march.mjs',
   'tests/test_auditado_and_lock_flows.mjs',
   'tests/test_critical_fixes_suite.mjs',
@@ -13,6 +13,9 @@ const testFiles = [
   'tests/test_new_audit_rules.mjs',
   'tests/test_cumulative_suite.mjs',
   'tests/test_conclude_and_report.mjs',
+  'tests/test_audit_direct_goals_evidence_flow.mjs',
+  'tests/test_google_drive_and_dashboard.mjs',
+  'tests/test_all_serverless_endpoints.mjs',
   'tests/e2e_full_workflow_test.mjs'
 ];
 

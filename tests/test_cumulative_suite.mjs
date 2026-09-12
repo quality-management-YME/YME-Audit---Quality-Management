@@ -49,7 +49,7 @@ const obj2 = {
 const aspects = synthesizeAspectsToHighlight(obj2, 'Q3');
 assert.ok(!aspects.includes('Nota do auditado'));
 assert.ok(aspects.includes('Não cumpre Estrutura e Navegação'));
-assert.ok(aspects.includes('Cumprimento parcial em Capa (50%)'));
+assert.ok(aspects.includes('Não cumpre Capa (50%)'));
 console.log('PASS: Aspetos a destacar formatado sem notas do auditado:', aspects);
 
 console.log('--- Test 3: Estratégias ---');

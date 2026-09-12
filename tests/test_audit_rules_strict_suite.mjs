@@ -145,9 +145,9 @@ test('TESTE 6: Quadrimestral + RK1 (Q1=1 -> 33.33%, Q2=0 -> 33.33%, Q3=1 -> 66.6
     { resultadoChave: 1, periodicidade: 'Quadrimestral', tipoAtividade: 'Documento' },
     { rawA1: 1, rawA2: 0, rawA3: 0 }
   );
-  assert.strictEqual(tQ1.q1Percentage, 100);
-  assert.strictEqual(tQ1.q2Percentage, 0);
-  assert.strictEqual(tQ1.q3Percentage, 0);
+  assert.strictEqual(tQ1.q1Percentage, 33);
+  assert.strictEqual(tQ1.q2Percentage, 33);
+  assert.strictEqual(tQ1.q3Percentage, 33);
   assert.strictEqual(tQ1.finalPercentage, 33); // 1/3 = 33.33%
 
   // Scenario 6.B: After Q3
@@ -155,9 +155,9 @@ test('TESTE 6: Quadrimestral + RK1 (Q1=1 -> 33.33%, Q2=0 -> 33.33%, Q3=1 -> 66.6
     { resultadoChave: 1, periodicidade: 'Quadrimestral', tipoAtividade: 'Documento' },
     { rawA1: 1, rawA2: 0, rawA3: 1 }
   );
-  assert.strictEqual(tQ3.q1Percentage, 100);
-  assert.strictEqual(tQ3.q2Percentage, 0);
-  assert.strictEqual(tQ3.q3Percentage, 100);
+  assert.strictEqual(tQ3.q1Percentage, 33);
+  assert.strictEqual(tQ3.q2Percentage, 33);
+  assert.strictEqual(tQ3.q3Percentage, 67);
   assert.strictEqual(tQ3.finalPercentage, 67); // 2/3 = 66.67%
 });
 
@@ -170,7 +170,7 @@ test('TESTE 7: Semestral + RK2 (Q1=2 -> 50%, Q2=1 -> 75%)', () => {
     { resultadoChave: 2, periodicidade: 'Semestral', tipoAtividade: 'Documento' },
     { rawA1: 2, rawA2: 0 }
   );
-  assert.strictEqual(tQ1.q1Percentage, 100);
+  assert.strictEqual(tQ1.q1Percentage, 50);
   assert.strictEqual(tQ1.finalPercentage, 50); // 2 of 4 results = 50%
 
   // After Q2
@@ -178,8 +178,8 @@ test('TESTE 7: Semestral + RK2 (Q1=2 -> 50%, Q2=1 -> 75%)', () => {
     { resultadoChave: 2, periodicidade: 'Semestral', tipoAtividade: 'Documento' },
     { rawA1: 2, rawA2: 1 }
   );
-  assert.strictEqual(tQ2.q1Percentage, 100);
-  assert.strictEqual(tQ2.q2Percentage, 50);
+  assert.strictEqual(tQ2.q1Percentage, 50);
+  assert.strictEqual(tQ2.q2Percentage, 75);
   assert.strictEqual(tQ2.finalPercentage, 75); // 3 of 4 results = 75%
 });
 
@@ -266,15 +266,15 @@ test('TESTE 10: Restauro Quadrimestral (Q1=1, Q2=1 -> Restaurar Q2 -> Volta a 33
 
   saveObjective(testObj);
   const beforeRestore = getObjectives().find(o => o.id === 'TEST_QUAD_RESTORE');
-  assert.strictEqual(beforeRestore.q1Percentage, 100);
-  assert.strictEqual(beforeRestore.q2Percentage, 100);
+  assert.strictEqual(beforeRestore.q1Percentage, 33);
+  assert.strictEqual(beforeRestore.q2Percentage, 67);
   assert.strictEqual(beforeRestore.finalPercentage, 67);
 
   // Restore Q2
   resetAuditData('Quality Management', 'Q2');
   const afterRestore = getObjectives().find(o => o.id === 'TEST_QUAD_RESTORE');
-  assert.strictEqual(afterRestore.q1Percentage, 100);
-  assert.strictEqual(afterRestore.q2Percentage, 0);
+  assert.strictEqual(afterRestore.q1Percentage, 33);
+  assert.strictEqual(afterRestore.q2Percentage, 33);
   assert.strictEqual(afterRestore.finalPercentage, 33, `Resultado final após restaurar Q2 deve voltar a 33%, obteve ${afterRestore.finalPercentage}%`);
 });
 

@@ -606,8 +606,6 @@ export const EditorView: React.FC<EditorViewProps> = ({
                   </thead>
                   <tbody className="divide-y divide-slate-200 font-medium">
                     {filteredObjectives.map((obj) => {
-                      const timeline = evaluateObjectiveTimeline(obj);
-
                       return (
                         <tr key={`${obj.primaryDepartment}_${obj.id}`} className="hover:bg-slate-50 transition-colors">
                           <td className="p-2.5 border border-slate-200 font-mono font-bold text-xs text-[#151e33]">
@@ -633,17 +631,17 @@ export const EditorView: React.FC<EditorViewProps> = ({
                             {obj.resultadoChave}
                           </td>
 
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{timeline.q1Achieved}</td>
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{timeline.q1Status}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{obj.q1Achieved ?? 0}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{obj.q1Status ?? 0}</td>
 
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{timeline.q2Achieved}</td>
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{timeline.q2Status}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{obj.q2Achieved ?? 0}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{obj.q2Status ?? 0}</td>
 
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{timeline.q3Achieved}</td>
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{timeline.q3Status}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{obj.q3Achieved ?? 0}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{obj.q3Status ?? 0}</td>
 
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{timeline.finalAchieved}</td>
-                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{timeline.finalStatus}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs">{obj.finalAchieved ?? 0}</td>
+                          <td className="p-2.5 border border-slate-200 text-center font-mono text-xs font-bold text-slate-700">{obj.finalStatus ?? 0}</td>
 
                           <td className="p-2.5 border border-slate-200 text-center">
                             <button

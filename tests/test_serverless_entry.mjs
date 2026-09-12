@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import handler from '../api/index.ts';
+import handler from '../api/index.js';
 import { createSession } from '../src/server/auth.ts';
 
 console.log('====================================================');

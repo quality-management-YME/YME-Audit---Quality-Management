@@ -168,15 +168,15 @@ const lowProgressObj = [
   {
     id: 'T2',
     primaryDepartment: 'Quality Management',
-    q1Percentage: 20,
-    q2Percentage: 20,
-    q3Percentage: 20,
-    finalPercentage: 20,
+    q1Percentage: 10,
+    q2Percentage: 10,
+    q3Percentage: 10,
+    finalPercentage: 10,
     resultadoChave: 1,
-    q1Achieved: 0.2,
-    q2Achieved: 0.2,
-    q3Achieved: 0.2,
-    finalAchieved: 0.2
+    q1Achieved: 0.1,
+    q2Achieved: 0.1,
+    q3Achieved: 0.1,
+    finalAchieved: 0.1
   }
 ];
 

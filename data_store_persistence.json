@@ -1,11 +1,10 @@
 {
-  "updatedAt": "2026-09-12T15:58:00.104Z",
+  "updatedAt": "2026-09-12T16:33:41.091Z",
   "quadrimestres": [
     {
       "period": "Q1",
       "label": "1.º Quadrimestre",
-      "locked": true,
-      "submissionsLocked": false
+      "locked": true
     },
     {
       "period": "Q2",
@@ -16,7 +15,7 @@
       "period": "Q3",
       "label": "3.º Quadrimestre",
       "locked": false,
-      "submissionsLocked": false
+      "submissionsLocked": true
     },
     {
       "period": "Final",
@@ -58,7 +57,7 @@
   "interdepartmentalImpacts": {
     "Quality Management_Q3": 90,
     "Digital Development_Q2": 85,
-    "Digital Development_Q3": 0
+    "Digital Development_Q3": 88
   },
   "objectives": [
     {
@@ -1921,13 +1920,13 @@
       ],
       "submissions": {
         "Q3": {
-          "id": "SUB_1787762139065_A.2.1.1.3.",
+          "id": "SUB_1789230821069_A.2.1.1.3.",
           "objectiveId": "A.2.1.1.3.",
           "period": "Q3",
           "department": "Quality Management",
           "evidenceLink": "https://docs.google.com/test-evidence-link",
           "notes": "Evidência submetida com sucesso no teste end-to-end",
-          "submittedAt": "2026-08-26T16:35:39.065Z",
+          "submittedAt": "2026-09-12T16:33:41.069Z",
           "submittedBy": "Auditado",
           "submissionType": "Documento Elegível",
           "formattingEvaluation": {
@@ -9039,30 +9038,17 @@
       "q2Achieved": 0,
       "q2Percentage": 0,
       "q2Status": 0,
-      "q3Achieved": 1,
-      "q3Percentage": 17,
-      "q3Status": 0.167,
+      "q3Achieved": 0,
+      "q3Percentage": 0,
+      "q3Status": 0,
       "finalAchieved": 0,
-      "finalPercentage": 17,
-      "finalStatus": 0.167,
+      "finalPercentage": 0,
+      "finalStatus": 0,
       "responsavel": "DigitalR",
       "primaryDepartment": "Digital Development",
       "sharedDepartments": [],
-      "submissions": {
-        "Q3": {
-          "id": "SUB_1787763206026_C.2.2.1.5.",
-          "objectiveId": "C.2.2.1.5.",
-          "period": "Q3",
-          "department": "Digital Development",
-          "evidenceLink": "https://docs.google.com/document/d/test-doc-evidence",
-          "notes": "",
-          "submittedAt": "2026-09-12T15:58:00.104Z",
-          "submittedBy": "Auditado",
-          "incrementAchieved": 1,
-          "submissionType": "Documento Elegível"
-        }
-      },
-      "status": "Em Execução",
+      "submissions": {},
+      "status": "Por Começar",
       "esforço": 5,
       "impacto": 5,
       "matrixCategory": "Prioritário"
@@ -13022,30 +13008,17 @@
       "q2Achieved": 0,
       "q2Percentage": 0,
       "q2Status": 0,
-      "q3Achieved": 1,
-      "q3Percentage": 20,
-      "q3Status": 0.2,
+      "q3Achieved": 0,
+      "q3Percentage": 0,
+      "q3Status": 0,
       "finalAchieved": 0,
-      "finalPercentage": 20,
-      "finalStatus": 0.2,
+      "finalPercentage": 0,
+      "finalStatus": 0,
       "responsavel": "DigitalR",
       "primaryDepartment": "Digital Development",
       "sharedDepartments": [],
-      "submissions": {
-        "Q3": {
-          "id": "SUB_1787763206020_D.4.1.1.3.",
-          "objectiveId": "D.4.1.1.3.",
-          "period": "Q3",
-          "department": "Digital Development",
-          "evidenceLink": "https://docs.google.com/spreadsheets/d/test-meta-direta-evidence",
-          "notes": "Comprovativo de conclusão da meta direta Q3 — Executado com sucesso.",
-          "submittedAt": "2026-09-12T15:58:00.096Z",
-          "submittedBy": "Auditado",
-          "incrementAchieved": 1,
-          "submissionType": "Atividade Simples"
-        }
-      },
-      "status": "Em Execução",
+      "submissions": {},
+      "status": "Por Começar",
       "esforço": 5,
       "impacto": 5,
       "matrixCategory": "Prioritário"

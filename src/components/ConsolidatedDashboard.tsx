@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { SMARTObjective, DepartmentName, AuditPeriod } from '../types';
 import {
   computeDepartmentMetrics,
@@ -76,62 +76,74 @@ export const ConsolidatedDashboard: React.FC<ConsolidatedDashboardProps> = ({
   }, []);
 
   const currentManualImpact = impactScores[impactKey];
-  const metrics = computeDepartmentMetrics(objectives, selectedDept, selectedPeriod, currentManualImpact);
+  
+  const metrics = useMemo(() => {
+    return computeDepartmentMetrics(objectives, selectedDept, selectedPeriod, currentManualImpact);
+  }, [objectives, selectedDept, selectedPeriod, currentManualImpact]);
 
   // Objectives strictly owned by this department
-  const deptObjs = objectives.filter((o) => o.primaryDepartment === selectedDept);
+  const deptObjs = useMemo(() => {
+    return objectives.filter((o) => o.primaryDepartment === selectedDept);
+  }, [objectives, selectedDept]);
 
   // 1. SMART Objectives (Binary vs Non-Binary)
-  const smartBinaryData = [
+  const smartBinaryData = useMemo(() => [
     { name: 'Atingidos (100%)', value: metrics.totalBinaryAchieved, color: '#ff6ef6' },
     { name: 'Não Atingidos (0%)', value: metrics.totalObjectives - metrics.totalBinaryAchieved, color: '#151e33' }
-  ];
+  ], [metrics.totalBinaryAchieved, metrics.totalObjectives]);
 
   // 2. Objectives by Status (5 levels)
-  const status5Levels = {
-    porComecar: 0,
-    emExecucao: 0,
-    retaFinal: 0,
-    atingido: 0,
-    expectativasSuperadas: 0
-  };
+  const statusChartData = useMemo(() => {
+    const status5Levels = {
+      porComecar: 0,
+      emExecucao: 0,
+      retaFinal: 0,
+      atingido: 0,
+      expectativasSuperadas: 0
+    };
 
-  deptObjs.forEach((o) => {
-    const timeline = evaluateObjectiveTimeline(o);
-    const score = selectedPeriod === 'Q1' ? timeline.q1Percentage : selectedPeriod === 'Q2' ? timeline.q2Percentage : selectedPeriod === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    if (score > 100) status5Levels.expectativasSuperadas++;
-    else if (score === 100) status5Levels.atingido++;
-    else if (score >= 70) status5Levels.retaFinal++;
-    else if (score > 0) status5Levels.emExecucao++;
-    else status5Levels.porComecar++;
-  });
+    deptObjs.forEach((o) => {
+      const timeline = evaluateObjectiveTimeline(o);
+      const score = selectedPeriod === 'Q1' ? timeline.q1Percentage : selectedPeriod === 'Q2' ? timeline.q2Percentage : selectedPeriod === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
+      if (score > 100) status5Levels.expectativasSuperadas++;
+      else if (score === 100) status5Levels.atingido++;
+      else if (score >= 70) status5Levels.retaFinal++;
+      else if (score > 0) status5Levels.emExecucao++;
+      else status5Levels.porComecar++;
+    });
 
-  const statusChartData = [
-    { name: 'Por Começar (0%)', count: status5Levels.porComecar, color: '#94a3b8' },
-    { name: 'Em Execução (1-69%)', count: status5Levels.emExecucao, color: '#3b82f6' },
-    { name: 'Reta Final (70-99%)', count: status5Levels.retaFinal, color: '#f59e0b' },
-    { name: 'Atingido (100%)', count: status5Levels.atingido, color: '#ff6ef6' },
-    { name: 'Superadas (>100%)', count: status5Levels.expectativasSuperadas, color: '#10b981' }
-  ];
+    return [
+      { name: 'Por Começar (0%)', count: status5Levels.porComecar, color: '#94a3b8' },
+      { name: 'Em Execução (1-69%)', count: status5Levels.emExecucao, color: '#3b82f6' },
+      { name: 'Reta Final (70-99%)', count: status5Levels.retaFinal, color: '#f59e0b' },
+      { name: 'Atingido (100%)', count: status5Levels.atingido, color: '#ff6ef6' },
+      { name: 'Superadas (>100%)', count: status5Levels.expectativasSuperadas, color: '#10b981' }
+    ];
+  }, [deptObjs, selectedPeriod]);
 
   // 3. Shared Objectives Progress Data
-  const sharedObjs = objectives.filter(
-    (o) => o.primaryDepartment === selectedDept && o.sharedDepartments && o.sharedDepartments.length > 0
-  );
-  let sharedBinaryAchieved = 0;
-  let sharedNonBinarySum = 0;
-  sharedObjs.forEach((o) => {
-    const timeline = evaluateObjectiveTimeline(o);
-    const score = selectedPeriod === 'Q1' ? timeline.q1Percentage : selectedPeriod === 'Q2' ? timeline.q2Percentage : selectedPeriod === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    sharedNonBinarySum += Math.min(100, score);
-    if (score >= 100) sharedBinaryAchieved++;
-  });
-  const sharedBinaryPct = sharedObjs.length > 0 ? Math.round((sharedBinaryAchieved / sharedObjs.length) * 100) : 0;
-  const sharedNonBinaryAvg = sharedObjs.length > 0 ? Math.round(sharedNonBinarySum / sharedObjs.length) : 0;
+  const sharedObjs = useMemo(() => {
+    return objectives.filter(
+      (o) => o.primaryDepartment === selectedDept && o.sharedDepartments && o.sharedDepartments.length > 0
+    );
+  }, [objectives, selectedDept]);
 
-  const sharedComparisonData = [
-    { name: 'Objetivos Partilhados', AvaliacaoBinaria: sharedBinaryPct, AvaliacaoNaoBinaria: sharedNonBinaryAvg }
-  ];
+  const sharedComparisonData = useMemo(() => {
+    let sharedBinaryAchieved = 0;
+    let sharedNonBinarySum = 0;
+    sharedObjs.forEach((o) => {
+      const timeline = evaluateObjectiveTimeline(o);
+      const score = selectedPeriod === 'Q1' ? timeline.q1Percentage : selectedPeriod === 'Q2' ? timeline.q2Percentage : selectedPeriod === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
+      sharedNonBinarySum += Math.min(100, score);
+      if (score >= 100) sharedBinaryAchieved++;
+    });
+    const sharedBinaryPct = sharedObjs.length > 0 ? Math.round((sharedBinaryAchieved / sharedObjs.length) * 100) : 0;
+    const sharedNonBinaryAvg = sharedObjs.length > 0 ? Math.round(sharedNonBinarySum / sharedObjs.length) : 0;
+
+    return [
+      { name: 'Objetivos Partilhados', AvaliacaoBinaria: sharedBinaryPct, AvaliacaoNaoBinaria: sharedNonBinaryAvg }
+    ];
+  }, [sharedObjs, selectedPeriod]);
 
   // 4. Aggregations by Áreas de Responsabilidade
   const areaRespMap: Record<string, { binarySum: number; nonBinary100Sum: number; acumulativoSum: number; ultrapassadoSum: number; count: number }> = {};
