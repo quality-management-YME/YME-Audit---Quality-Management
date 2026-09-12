@@ -82,7 +82,7 @@ const { req: loginReq, res: loginRes, getJSON: getLoginJson } = createMockReqRes
   role: 'Auditor',
   department: 'Quality Management',
   period: 'Q3',
-  password: 'qm'
+  password: 'audirqt'
 });
 await handler(loginReq, loginRes);
 assert.equal(loginRes.statusCode, 200, 'Login must succeed');

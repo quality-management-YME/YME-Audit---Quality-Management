@@ -45,7 +45,7 @@ async function runTests() {
   let { req, res } = createMockReqRes(
     'POST',
     '/api/index.ts?__path=auth/login',
-    { role: 'Editor', password: 'admin' },
+    { role: 'Editor', password: 'koalidade+++' },
     { 'x-matched-path': '/api/index.ts' }
   );
   await masterHandler(req, res);
@@ -57,7 +57,7 @@ async function runTests() {
     role: 'Auditado',
     department: 'Quality Management',
     period: 'Q3',
-    password: 'ao'
+    password: 'audioqt'
   }));
   await masterHandler(req, res);
   assert(res.statusCode === 200 && res.body.success, 'Login Auditado direto bem-sucedido');
@@ -115,7 +115,7 @@ async function runTests() {
     role: 'Auditor',
     department: 'Quality Management',
     period: 'Q3',
-    password: 'qm'
+    password: 'audirqt'
   }));
   await masterHandler(req, res);
   const auditorToken = res.body.session.token;

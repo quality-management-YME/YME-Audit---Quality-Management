@@ -5,6 +5,7 @@ const SERVER_SALT = process.env.AUTH_SECRET || 'yme_audit_secret_salt_2026_secur
 
 // In-memory active session tokens map (token -> session)
 const activeSessions = new Map<string, UserSession>();
+const revokedTokens = new Set<string>();
 
 /**
  * Extracts clean first and last alphanumeric character of a department string
@@ -28,9 +29,9 @@ export function hashPassword(plain: string): string {
 /**
  * Validates credentials on the backend.
  * Passwords rules:
- * - Editor: "editor" ou "admin"
- * - Auditado: "ao" + 1.ª e última letra do dept (ex.: Digital Development -> aodt) ou "auditado"
- * - Auditor: "at" + 1.ª e última letra do dept (ex.: Digital Development -> atdt) ou "auditor" ou "qm"
+ * - Editor: "koalidade+++"
+ * - Auditado: "audio" + 1.ª e última letra do dept (ex.: Digital Development -> audiodt)
+ * - Auditor: "audir" + 1.ª e última letra do dept (ex.: Digital Development -> audirdt)
  */
 export function validateCredentials(
   role: UserRole,
@@ -41,31 +42,23 @@ export function validateCredentials(
   const cleanPass = password.trim().toLowerCase();
 
   if (role === 'Editor') {
-    return cleanPass === 'editor' || cleanPass === 'admin';
+    return cleanPass === 'koalidade+++';
   }
 
   if (role === 'Auditor') {
-    if (cleanPass === 'auditor' || cleanPass === 'qm' || cleanPass === 'at') {
-      return true;
-    }
     if (department) {
       const { first, last } = getDeptCleanChars(department);
-      if (cleanPass === `at${first}${last}` || cleanPass === `auditor${first}${last}`) {
-        return true;
-      }
+      return cleanPass === `audir${first}${last}` || cleanPass === `audior${first}${last}`;
     }
+    return false;
   }
 
   if (role === 'Auditado') {
-    if (cleanPass === 'auditado' || cleanPass === 'ao') {
-      return true;
-    }
     if (department) {
       const { first, last } = getDeptCleanChars(department);
-      if (cleanPass === `ao${first}${last}` || cleanPass === `auditado${first}${last}`) {
-        return true;
-      }
+      return cleanPass === `audio${first}${last}`;
     }
+    return false;
   }
 
   return false;
@@ -112,6 +105,11 @@ export function createSession(
 export function verifySession(token?: string): UserSession | null {
   if (!token) return null;
   const cleanToken = token.startsWith('Bearer ') ? token.slice(7).trim() : token.trim();
+
+  // If token was explicitly revoked/logged out, reject immediately
+  if (revokedTokens.has(cleanToken)) {
+    return null;
+  }
 
   // 1. Check in-memory fast cache
   const cached = activeSessions.get(cleanToken);
@@ -161,6 +159,7 @@ export function revokeSession(token?: string): boolean {
   if (!token) return false;
   const cleanToken = token.startsWith('Bearer ') ? token.slice(7).trim() : token.trim();
   activeSessions.delete(cleanToken);
+  revokedTokens.add(cleanToken);
   return true;
 }
 

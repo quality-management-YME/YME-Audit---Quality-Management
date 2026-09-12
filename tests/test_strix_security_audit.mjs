@@ -48,7 +48,7 @@ async function runStrixAudit() {
     role: 'Auditado',
     department: 'Quality Management',
     period: 'Q3',
-    password: 'auditado'
+    password: 'audioqt'
   });
   assert.equal(auditadoLogin.status, 200, 'Auditado login must succeed');
   const auditadoToken = auditadoLogin.body.session.token;
@@ -58,7 +58,7 @@ async function runStrixAudit() {
     role: 'Auditor',
     department: 'Quality Management',
     period: 'Q3',
-    password: 'qm'
+    password: 'audirqt'
   });
   assert.equal(auditorLogin.status, 200, 'Auditor login must succeed');
   const auditorToken = auditorLogin.body.session.token;
@@ -67,7 +67,7 @@ async function runStrixAudit() {
   const editorLogin = await request('POST', '/api/auth/login', {
     role: 'Editor',
     period: 'Q3',
-    password: 'admin'
+    password: 'koalidade+++'
   });
   assert.equal(editorLogin.status, 200, 'Editor login must succeed');
   const editorToken = editorLogin.body.session.token;

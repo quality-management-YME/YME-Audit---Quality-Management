@@ -11,8 +11,7 @@ import {
 } from './types';
 import { INITIAL_QUADRIMESTRES } from './data/constants';
 import { sampleEligibleDocuments } from './utils/auditCalculations';
-import { evaluateObjectiveTimeline } from './utils/auditEvaluationEngine';
-import { getStoredToken, clearStoredToken, fetchSessionApi, logoutApi } from './utils/authUtils';
+import { getStoredToken, clearStoredToken, logoutApi } from './utils/authUtils';
 import { LoginPortal } from './components/LoginPortal';
 import { Header } from './components/Header';
 import { RotateCcw, AlertTriangle, X, Check } from 'lucide-react';
@@ -94,46 +93,24 @@ export default function App() {
     } catch (err) {}
   }, [getAuthHeaders]);
 
-  // Initial App Mount: Verify session & load data
+  // Initial App Mount: Always start at Login screen on open/refresh
   useEffect(() => {
     async function initApp() {
       setIsLoading(true);
       try {
-        const [session, quadsRes] = await Promise.all([
-          fetchSessionApi(),
-          fetch('/api/quadrimestres').then(r => r.ok ? r.json() : null).catch(() => null)
-        ]);
-
+        clearStoredToken();
+        setIsAuthenticated(false);
+        const quadsRes = await fetch('/api/quadrimestres').then(r => r.ok ? r.json() : null).catch(() => null);
         const currentQuads = quadsRes?.quadrimestres || INITIAL_QUADRIMESTRES;
         setQuadrimestres(currentQuads);
-
-        if (session) {
-          if (session.role !== 'Editor' && session.period) {
-            const isLocked = currentQuads.find((q: any) => q.period === session.period)?.locked;
-            if (isLocked) {
-              clearStoredToken();
-              setIsAuthenticated(false);
-              alert(`O quadrimestre ${session.period} encontra-se bloqueado pelo Administrador. Acesso revogado.`);
-              return;
-            }
-          }
-
-          setIsAuthenticated(true);
-          setRole(session.role);
-          if (session.department) setSelectedDept(session.department);
-          if (session.period) setSelectedPeriod(session.period);
-          setActiveTab(session.role === 'Auditado' ? 'plano' : session.role === 'Auditor' ? 'auditoria' : 'plano');
-
-          await Promise.all([loadObjectives(), loadQuadrimestres(), loadAuditConclusions()]);
-        }
       } catch (err) {
-        console.error('Session verify failed:', err);
+        console.error('Initialization error:', err);
       } finally {
         setIsLoading(false);
       }
     }
     initApp();
-  }, [loadObjectives, loadQuadrimestres, loadAuditConclusions]);
+  }, []);
 
   // Handle Login Success
   const handleLoginSuccess = (userRole: UserRole, dept: DepartmentName, period: AuditPeriod) => {

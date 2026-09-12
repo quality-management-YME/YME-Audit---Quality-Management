@@ -1,18 +1,30 @@
 import { UserRole, DepartmentName, AuditPeriod, UserSession } from '../types';
 
-const TOKEN_KEY = 'yme_auth_token_v2';
+// Strictly in-memory token storage: resets on page refresh/reopen, guaranteeing Login screen on every entry
+let memoryAuthToken: string | null = null;
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return memoryAuthToken;
 }
 
-export function setStoredToken(token: string) {
-  localStorage.setItem(TOKEN_KEY, token);
+export function setStoredToken(token: string | null) {
+  memoryAuthToken = token;
 }
 
 export function clearStoredToken() {
-  localStorage.removeItem(TOKEN_KEY);
+  memoryAuthToken = null;
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('yme_auth_token_v2');
+      localStorage.removeItem('yme_auth_token');
+      sessionStorage.removeItem('yme_auth_token_v2');
+      sessionStorage.removeItem('yme_auth_token');
+    }
+  } catch {}
 }
+
+// Ensure no stale persistent storage on module load
+clearStoredToken();
 
 /**
  * Perform login via backend API

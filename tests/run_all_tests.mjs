@@ -1,6 +1,7 @@
 import { execSync } from 'child_process';
 
 const testFiles = [
+  'tests/test_login_passwords_and_isolation.mjs',
   'tests/test_stateless_auth.mjs',
   'tests/test_concurrency_and_db.mjs',
   'tests/test_serverless_entry.mjs',

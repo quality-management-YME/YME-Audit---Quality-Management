@@ -2,6 +2,7 @@
 import crypto from "crypto";
 var SERVER_SALT = process.env.AUTH_SECRET || "yme_audit_secret_salt_2026_secure";
 var activeSessions = /* @__PURE__ */ new Map();
+var revokedTokens = /* @__PURE__ */ new Set();
 function getDeptCleanChars(dept) {
   const clean = dept.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (!clean) return { first: "x", last: "x" };
@@ -14,29 +15,21 @@ function validateCredentials(role, password, department) {
   if (!password || typeof password !== "string") return false;
   const cleanPass = password.trim().toLowerCase();
   if (role === "Editor") {
-    return cleanPass === "editor" || cleanPass === "admin";
+    return cleanPass === "koalidade+++";
   }
   if (role === "Auditor") {
-    if (cleanPass === "auditor" || cleanPass === "qm" || cleanPass === "at") {
-      return true;
-    }
     if (department) {
       const { first, last } = getDeptCleanChars(department);
-      if (cleanPass === `at${first}${last}` || cleanPass === `auditor${first}${last}`) {
-        return true;
-      }
+      return cleanPass === `audir${first}${last}` || cleanPass === `audior${first}${last}`;
     }
+    return false;
   }
   if (role === "Auditado") {
-    if (cleanPass === "auditado" || cleanPass === "ao") {
-      return true;
-    }
     if (department) {
       const { first, last } = getDeptCleanChars(department);
-      if (cleanPass === `ao${first}${last}` || cleanPass === `auditado${first}${last}`) {
-        return true;
-      }
+      return cleanPass === `audio${first}${last}`;
     }
+    return false;
   }
   return false;
 }
@@ -64,6 +57,9 @@ function createSession(role, department, period) {
 function verifySession(token) {
   if (!token) return null;
   const cleanToken = token.startsWith("Bearer ") ? token.slice(7).trim() : token.trim();
+  if (revokedTokens.has(cleanToken)) {
+    return null;
+  }
   const cached = activeSessions.get(cleanToken);
   if (cached) return cached;
   if (cleanToken.startsWith("yme_") && cleanToken.includes(".")) {
@@ -98,6 +94,7 @@ function revokeSession(token) {
   if (!token) return false;
   const cleanToken = token.startsWith("Bearer ") ? token.slice(7).trim() : token.trim();
   activeSessions.delete(cleanToken);
+  revokedTokens.add(cleanToken);
   return true;
 }
 function checkPermission(session, action, targetDept) {

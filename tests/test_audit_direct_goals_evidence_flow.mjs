@@ -51,7 +51,7 @@ async function runTest() {
       role: 'Auditado',
       department: 'Digital Development',
       period: 'Q3',
-      password: 'auditado'
+      password: 'audiodt'
     });
     const auditadoToken = loginAuditadoRes.body?.session?.token;
     console.log('1. Login Auditado:', loginAuditadoRes.status === 200 ? '✅ OK' : '❌ Falhou');
@@ -61,7 +61,7 @@ async function runTest() {
       role: 'Auditor',
       department: 'Digital Development',
       period: 'Q3',
-      password: 'qm'
+      password: 'audirdt'
     });
     const auditorToken = loginAuditorRes.body?.session?.token;
     console.log('2. Login Auditor:', loginAuditorRes.status === 200 ? '✅ OK' : '❌ Falhou');
