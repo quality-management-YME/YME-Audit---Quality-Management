@@ -218,19 +218,19 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl h-[94vh] flex flex-col overflow-hidden">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200/80 w-full max-w-6xl h-[94vh] flex flex-col overflow-hidden">
         
         {/* Header */}
-        <div className="p-5 sm:p-6 bg-[#151e33] text-white flex items-center justify-between border-b-4 border-[#ff6ef6]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center text-[#ff6ef6] font-bold">
+        <div className="p-6 bg-[#0f172a] text-white flex items-center justify-between border-b-4 border-[#ff6ef6]">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center text-[#ff6ef6] font-bold shadow-xs">
               <FileText className="w-5 h-5" />
             </div>
             <div>
               <span className="text-[10px] font-black text-[#ff6ef6] uppercase tracking-widest block">
                 Google Docs &bull; Relatório Oficial de Auditoria YME
               </span>
-              <h3 className="text-base sm:text-lg font-black uppercase text-white">
+              <h3 className="text-base sm:text-lg font-black uppercase text-white tracking-tight">
                 {department} &bull; {reportData.periodLabel}
               </h3>
             </div>
@@ -238,7 +238,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
 
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Fechar"
           >
             <X className="w-5 h-5" />
@@ -246,10 +246,10 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
         </div>
 
         {/* Impacto Interdepartamental Card */}
-        <div className="p-4 sm:p-5 bg-purple-50/70 border-b border-purple-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Gamepad2 className="w-4 h-4 text-purple-700" />
-            <h4 className="text-xs font-black text-[#151e33] uppercase tracking-wider">
+        <div className="p-4 sm:p-5 bg-pink-50/40 border-b border-pink-200/70 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <Gamepad2 className="w-4 h-4 text-[#0f172a]" />
+            <h4 className="text-xs font-black text-[#0f172a] uppercase tracking-wider">
               Impacto Interdepartamental
             </h4>
           </div>
@@ -268,7 +268,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
                   placeholder={String(defaultCalculatedProgress)}
                   value={impactInput}
                   onChange={(e) => setImpactInput(e.target.value)}
-                  className="w-full bg-white border-2 border-purple-300 rounded-lg px-3 py-1.5 text-sm font-black text-center text-slate-900 focus:border-[#ff6ef6] focus:ring-2 focus:ring-[#ff6ef6]/30 outline-none shadow-xs"
+                  className="w-full bg-white border border-pink-300/80 rounded-xl px-3 py-1.5 text-sm font-black text-center text-slate-900 focus:border-[#ff6ef6] focus:ring-2 focus:ring-[#ff6ef6]/20 outline-none shadow-2xs"
                 />
                 <span className="absolute right-3 top-2 text-xs font-bold text-slate-400">%</span>
               </div>
@@ -276,15 +276,15 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
           </div>
         </div>
 
-        {/* Action Toolbar (Essential Actions Only) */}
-        <div className="p-3 sm:p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+        {/* Action Toolbar */}
+        <div className="p-4 bg-slate-50/80 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             
             {/* 1. Duplicar & Preencher no Docs */}
             <button
               onClick={() => handleGenerateNativeGoogleDoc(true)}
               disabled={isGeneratingDriveDoc}
-              className="bg-[#151e33] hover:bg-slate-900 text-white font-black uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg flex items-center gap-2 border-2 border-[#ff6ef6] shadow-md transition-all cursor-pointer disabled:opacity-60"
+              className="bg-[#0f172a] hover:bg-slate-900 text-white font-black uppercase text-xs tracking-wider px-4 py-2.5 rounded-xl flex items-center gap-2 border border-[#ff6ef6] shadow-xs transition-all cursor-pointer disabled:opacity-60"
             >
               {isGeneratingDriveDoc ? (
                 <Loader2 className="w-4 h-4 text-[#ff6ef6] animate-spin" />
@@ -306,7 +306,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
             <button
               onClick={handleDownloadPdf}
               disabled={isGeneratingDriveDoc}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase text-xs tracking-wider px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-sm transition-all cursor-pointer disabled:opacity-60"
+              className="bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-black uppercase text-xs tracking-wider px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all cursor-pointer disabled:opacity-60"
             >
               <Download className="w-4 h-4" />
               <span>Descarregar PDF</span>
@@ -315,10 +315,10 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
             {/* 3. Copiar Texto */}
             <button
               onClick={handleCopyText}
-              className={`px-3.5 py-2.5 rounded-lg font-bold uppercase text-xs tracking-wider flex items-center gap-1.5 transition-all cursor-pointer ${
+              className={`px-3.5 py-2.5 rounded-xl font-bold uppercase text-xs tracking-wider flex items-center gap-1.5 transition-all cursor-pointer ${
                 copied
-                  ? 'bg-slate-800 text-white shadow-md'
-                  : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100 shadow-sm'
+                  ? 'bg-slate-800 text-white shadow-xs'
+                  : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100 shadow-2xs'
               }`}
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-slate-500" />}
@@ -327,12 +327,12 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
           </div>
 
           {/* Preview Tab Selector */}
-          <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-1">
+          <div className="flex items-center gap-1 bg-white border border-slate-200/80 rounded-xl p-1 shadow-2xs">
             <button
               onClick={() => setPreviewTab('pdf')}
-              className={`px-3 py-1.5 text-xs font-bold uppercase rounded-md transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-bold uppercase rounded-lg transition-all cursor-pointer ${
                 previewTab === 'pdf'
-                  ? 'bg-[#151e33] text-white shadow-xs'
+                  ? 'bg-[#0f172a] text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -340,9 +340,9 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
             </button>
             <button
               onClick={() => setPreviewTab('html')}
-              className={`px-3 py-1.5 text-xs font-bold uppercase rounded-md transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-bold uppercase rounded-lg transition-all cursor-pointer ${
                 previewTab === 'html'
-                  ? 'bg-[#151e33] text-white shadow-xs'
+                  ? 'bg-[#0f172a] text-white shadow-xs'
                   : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
@@ -353,7 +353,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
 
         {/* Status / Success Banner */}
         {driveStatusMessage && (
-          <div className="px-6 py-2.5 bg-emerald-50 border-b border-emerald-200 text-emerald-950 text-xs font-medium flex items-center justify-between gap-3 animate-fadeIn">
+          <div className="px-6 py-3 bg-emerald-50 border-b border-emerald-200 text-emerald-950 text-xs font-medium flex items-center justify-between gap-3 animate-fadeIn">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{driveStatusMessage}</span>
@@ -373,10 +373,10 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
         )}
 
         {/* Main Preview Area */}
-        <div className="flex-1 overflow-hidden p-3 sm:p-4 bg-slate-100 flex flex-col">
+        <div className="flex-1 overflow-hidden p-4 sm:p-5 bg-slate-100/70 flex flex-col">
           {previewTab === 'pdf' ? (
             generatedDocId ? (
-              <div className="w-full h-full flex-1 rounded-xl overflow-hidden shadow-md border border-slate-300 bg-slate-900 relative">
+              <div className="w-full h-full flex-1 rounded-2xl overflow-hidden shadow-sm border border-slate-300 bg-slate-900 relative">
                 <iframe
                   src={`/api/reports/pdf-stream?docId=${generatedDocId}${getStoredToken() ? `&token=${encodeURIComponent(getStoredToken() || '')}` : ''}#toolbar=1&navpanes=1`}
                   className="w-full h-full border-0"
@@ -384,18 +384,18 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
                 />
               </div>
             ) : isGeneratingDriveDoc ? (
-              <div className="w-full h-full flex-1 flex flex-col items-center justify-center bg-white rounded-xl border border-slate-200 p-8 shadow-sm space-y-4">
+              <div className="w-full h-full flex-1 flex flex-col items-center justify-center bg-white rounded-2xl border border-slate-200/80 p-8 shadow-xs space-y-4">
                 <Loader2 className="w-12 h-12 text-[#ff6ef6] animate-spin" />
                 <div className="text-center space-y-1">
                   <h4 className="font-black text-slate-800 text-base uppercase">A Gerar Relatório Oficial na Google Drive...</h4>
-                  <p className="text-xs text-slate-500 max-w-md">
+                  <p className="text-xs text-slate-500 max-w-md leading-relaxed">
                     A duplicar o template oficial, preencher as 6 colunas da tabela SMART, dashboards operacionais e estatuto departamental.
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="w-full h-full flex-1 flex flex-col items-center justify-center bg-white rounded-xl border border-slate-200 p-8 shadow-sm text-center space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-pink-50 border border-pink-200 flex items-center justify-center text-[#ff6ef6]">
+              <div className="w-full h-full flex-1 flex flex-col items-center justify-center bg-white rounded-2xl border border-slate-200/80 p-8 shadow-xs text-center space-y-4">
+                <div className="w-16 h-16 rounded-2xl bg-pink-50/70 border border-pink-200/80 flex items-center justify-center text-[#ff6ef6] shadow-2xs">
                   <FileCheck2 className="w-8 h-8" />
                 </div>
                 <div className="space-y-1.5 max-w-md">
@@ -408,7 +408,7 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
                 </div>
                 <button
                   onClick={() => handleGenerateNativeGoogleDoc(false)}
-                  className="bg-[#151e33] hover:bg-slate-900 text-white font-black uppercase text-xs tracking-wider px-5 py-3 rounded-lg flex items-center gap-2 border-2 border-[#ff6ef6] shadow-md transition-all cursor-pointer"
+                  className="bg-[#0f172a] hover:bg-slate-900 text-white font-black uppercase text-xs tracking-wider px-5 py-3 rounded-xl flex items-center gap-2 border border-[#ff6ef6] shadow-xs transition-all cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4 text-[#ff6ef6]" />
                   <span>Gerar e Pré-Visualizar PDF Agora</span>
@@ -416,21 +416,21 @@ export const GoogleDocModal: React.FC<GoogleDocModalProps> = ({
               </div>
             )
           ) : (
-            <div className="w-full h-full flex-1 overflow-y-auto bg-white p-6 sm:p-10 rounded-xl shadow-md border border-slate-200">
+            <div className="w-full h-full flex-1 overflow-y-auto bg-white p-6 sm:p-10 rounded-2xl shadow-xs border border-slate-200/80">
               <div dangerouslySetInnerHTML={{ __html: reportData.rawHtmlContent }} />
             </div>
           )}
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 sm:p-4 bg-white border-t border-slate-200 flex items-center justify-between">
+        <div className="p-4 bg-white border-t border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold">
             <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span>{reportData.submittedObjectives.length} Objetivos SMART submetidos incluídos</span>
           </div>
           <button
             onClick={onClose}
-            className="px-5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold uppercase text-xs rounded-lg transition-colors cursor-pointer"
+            className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold uppercase text-xs rounded-xl transition-colors cursor-pointer"
           >
             Fechar
           </button>

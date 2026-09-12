@@ -2,15 +2,19 @@
 
 :root {
   --yme-navy: #151e33;
+  --yme-navy-dark: #0f172a;
+  --yme-navy-card: #1e293b;
   --yme-pink: #ff6ef6;
   --yme-pink-hover: #ff85f8;
   --yme-dark: #0b1220;
 }
 
 body {
-  font-family: 'Open Sans', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Open Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  background-color: #f8fafc;
+  color: #0f172a;
 }
 
 /* Custom Scrollbar */
@@ -30,6 +34,16 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #94a3b8;
+}
+
+/* Subtle focus ring style */
+.focus-ring-yme {
+  outline: none;
+  transition: all 0.2s ease-in-out;
+}
+.focus-ring-yme:focus {
+  border-color: #ff6ef6;
+  box-shadow: 0 0 0 3px rgba(255, 110, 246, 0.25);
 }
 
 /* Print styles for audit reports */

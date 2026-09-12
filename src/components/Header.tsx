@@ -1,6 +1,6 @@
 import React from 'react';
 import { UserRole, AuditPeriod, DepartmentName, QuadrimestreControl } from '../types';
-import { LogOut, RotateCcw, Building2, UserCheck, ShieldCheck, Lock, BookOpen, BarChart3, FileCheck } from 'lucide-react';
+import { LogOut, RotateCcw, Building2, UserCheck, ShieldCheck, Lock, BookOpen, BarChart3, FileCheck, User } from 'lucide-react';
 
 interface HeaderProps {
   role: UserRole;
@@ -32,71 +32,104 @@ export const Header: React.FC<HeaderProps> = ({
       ? '3.º Quadrimestre'
       : 'Auditoria Final';
 
+  const currentQuad = quadrimestres?.find((q) => q.period === selectedPeriod);
+  const isLocked = Boolean(currentQuad?.locked || currentQuad?.submissionsLocked);
+
   return (
-    <header className="bg-[#151e33] text-white border-b-4 border-[#ff6ef6] shrink-0">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 space-y-3">
+    <header className="bg-[#0f172a] text-white border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md bg-opacity-95 shadow-lg">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
         {/* Top Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-3.5">
           
-          {/* Logo & Context Identification */}
-          <div className="flex items-center space-x-3.5">
-            <img
-              src="/assets/yme_logo.png"
-              alt="Young Minho Enterprise"
-              className="w-10 h-10 object-contain bg-white rounded p-1 shrink-0 shadow-sm"
-            />
-            <div className="h-8 w-[1px] bg-white/20 hidden sm:block"></div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                {role === 'Editor' ? (
-                  <h1 className="text-base sm:text-lg font-black tracking-tight uppercase text-white">
-                    <span>Editor &bull; <span className="text-[#ff6ef6]">Gestão do Plano de Atividades</span></span>
-                  </h1>
-                ) : (
-                  <h1 className="text-base sm:text-lg font-black tracking-tight uppercase text-white flex items-center gap-1.5">
-                    <span>{selectedDept}</span>
-                    <span className="text-slate-400">&bull;</span>
-                    <span className="text-[#ff6ef6]">{periodLabel}</span>
-                  </h1>
-                )}
+          {/* Logo & Brand Hierarchy */}
+          <div className="flex items-center gap-3.5">
+            <div className="relative group shrink-0">
+              <div className="absolute -inset-0.5 bg-gradient-to-r from-[#ff6ef6] to-pink-400 rounded-xl blur opacity-30 group-hover:opacity-60 transition duration-300"></div>
+              <div className="relative bg-white rounded-xl p-1.5 shadow-md flex items-center justify-center">
+                <img
+                  src="/assets/yme_logo.png"
+                  alt="Young Minho Enterprise"
+                  className="w-8 h-8 object-contain"
+                />
               </div>
-              <p className="text-xs text-slate-300 uppercase tracking-widest font-bold mt-0.5">
-                Young Minho Enterprise
-              </p>
+            </div>
+
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black tracking-tight text-white uppercase flex items-center gap-1.5">
+                  YME <span className="text-[#ff6ef6] font-bold">&bull;</span>
+                  <span className="text-slate-200 font-extrabold tracking-normal">Audit & Quality Management</span>
+                </span>
+              </div>
+              
+              <div className="flex items-center gap-2 mt-0.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#ff6ef6]">
+                  Young Minho Enterprise
+                </span>
+                <span className="text-slate-600 text-xs">&bull;</span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {role === 'Editor' ? 'Plataforma de Administração' : `${selectedDept} (${periodLabel})`}
+                </span>
+              </div>
             </div>
           </div>
 
-          {/* Actions: Reset (Editor Only) & Logout */}
-          <div className="flex items-center gap-2.5">
-            {/* ONLY EDITOR CAN RESTORE DATA */}
+          {/* User Context & Actions */}
+          <div className="flex items-center gap-3">
+            
+            {/* Context Pill (For Auditado & Auditor) */}
+            {role !== 'Editor' && (
+              <div className="hidden md:flex items-center gap-2 bg-slate-900/90 border border-slate-800 rounded-full px-3.5 py-1 text-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="font-bold text-slate-300">{selectedDept}</span>
+                <span className="text-slate-600">/</span>
+                <span className="font-extrabold text-[#ff6ef6]">{selectedPeriod}</span>
+                {isLocked && (
+                  <span className="ml-1 text-[10px] bg-rose-950/80 text-rose-300 border border-rose-800/60 px-1.5 py-0.2 rounded-full font-bold">
+                    🔒 Trancado
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Role Badge */}
+            <div className="flex items-center gap-1.5 bg-slate-800/70 border border-slate-700/60 rounded-full px-3 py-1 text-xs">
+              <User className="w-3.5 h-3.5 text-[#ff6ef6]" />
+              <span className="font-extrabold uppercase tracking-wider text-slate-200 text-[11px]">{role}</span>
+            </div>
+
+            {/* Reset Button (Editor Only) */}
             {role === 'Editor' && onOpenResetModal && (
               <button
+                type="button"
                 onClick={onOpenResetModal}
                 title="Restauração de Dados do Sistema"
-                className="flex items-center gap-1.5 text-slate-200 hover:text-white bg-[#0b1220] border border-slate-700 hover:border-[#ff6ef6] text-xs font-bold uppercase tracking-wider px-3.5 py-1.5 rounded transition-all focus:outline-none focus:ring-2 focus:ring-[#ff6ef6]/50 cursor-pointer"
+                className="flex items-center gap-1.5 text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-[#ff6ef6] text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg transition-all focus:outline-none focus:ring-2 focus:ring-[#ff6ef6]/50 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-[#ff6ef6]" />
-                <span>Restaurar Dados</span>
+                <span className="hidden sm:inline">Restaurar</span>
               </button>
             )}
 
+            {/* Logout Button */}
             <button
+              type="button"
               onClick={onLogout}
               title="Terminar Sessão"
-              className="flex items-center gap-1.5 bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs tracking-widest px-4 py-1.5 rounded transition-all shadow-sm focus:outline-none focus:ring-2 focus:ring-white/50 cursor-pointer"
+              className="flex items-center gap-1.5 bg-[#ff6ef6] hover:bg-pink-400 active:bg-pink-500 text-[#0b1220] font-black uppercase text-xs tracking-wider px-3.5 py-1.5 rounded-lg transition-all shadow-md hover:shadow-pink-500/20 focus:outline-none focus:ring-2 focus:ring-white/50 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5 text-[#0b1220]" />
+              <LogOut className="w-3.5 h-3.5" />
               <span>Sair</span>
             </button>
           </div>
 
         </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-6 border-t border-slate-800/80 pt-2.5 overflow-x-auto text-xs uppercase tracking-widest font-bold">
+        {/* Navigation Bar / Tabs */}
+        <nav className="flex items-center gap-2 overflow-x-auto py-1 border-t border-slate-800/60 scrollbar-none">
           
-          {/* AUDITADO TABS (No operational dashboard!) */}
+          {/* AUDITADO TABS */}
           {role === 'Auditado' && (() => {
             const isSubmissionsLocked = Boolean(
               quadrimestres?.find((q) => q.period === selectedPeriod)?.submissionsLocked ||
@@ -106,51 +139,54 @@ export const Header: React.FC<HeaderProps> = ({
             return (
               <>
                 <button
+                  type="button"
                   onClick={() => setActiveTab('plano')}
-                  className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                     activeTab === 'plano'
-                      ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                      : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                      ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                   }`}
                 >
-                  <Building2 className="w-4 h-4 text-[#ff6ef6]" />
-                  Plano de Atividades (2026)
+                  <Building2 className="w-4 h-4 shrink-0" />
+                  <span>Plano de Atividades</span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab('submissao')}
-                  className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                     activeTab === 'submissao'
-                      ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                      : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                      ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                   }`}
                 >
                   {isSubmissionsLocked ? (
                     <>
-                      <FileCheck className="w-4 h-4 text-[#ff6ef6]" />
+                      <FileCheck className="w-4 h-4 shrink-0" />
                       <span>Resumo das Submissões</span>
-                      <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded font-bold">
+                      <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded-full font-bold ml-1">
                         🔒 Bloqueado
                       </span>
                     </>
                   ) : (
                     <>
-                      <UserCheck className="w-4 h-4 text-[#ff6ef6]" />
+                      <UserCheck className="w-4 h-4 shrink-0" />
                       <span>Submissão de Evidências</span>
                     </>
                   )}
                 </button>
 
                 <button
+                  type="button"
                   onClick={() => setActiveTab('instrucoes')}
-                  className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                  className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                     activeTab === 'instrucoes'
-                      ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                      : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                      ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                      : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                   }`}
                 >
-                  <BookOpen className="w-4 h-4 text-[#ff6ef6]" />
-                  Critérios & Regras
+                  <BookOpen className="w-4 h-4 shrink-0" />
+                  <span>Critérios & Normas de Qualidade</span>
                 </button>
               </>
             );
@@ -160,27 +196,29 @@ export const Header: React.FC<HeaderProps> = ({
           {role === 'Auditor' && (
             <>
               <button
+                type="button"
                 onClick={() => setActiveTab('auditoria')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'auditoria'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <ShieldCheck className="w-4 h-4 text-[#ff6ef6]" />
-                Fluxo Sequencial de Auditoria
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Fluxo de Auditoria</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('dashboard')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'dashboard'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <BarChart3 className="w-4 h-4 text-[#ff6ef6]" />
-                Dashboard Operacional
+                <BarChart3 className="w-4 h-4 shrink-0" />
+                <span>Dashboard Operacional</span>
               </button>
             </>
           )}
@@ -189,56 +227,60 @@ export const Header: React.FC<HeaderProps> = ({
           {role === 'Editor' && (
             <>
               <button
+                type="button"
                 onClick={() => setActiveTab('plano')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'plano'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <Building2 className="w-4 h-4 text-[#ff6ef6]" />
-                Plano de Atividades & Objetivos
+                <Building2 className="w-4 h-4 shrink-0" />
+                <span>Plano de Atividades</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('importacao')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'importacao'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <UserCheck className="w-4 h-4 text-[#ff6ef6]" />
-                Importar Excel / CSV
+                <UserCheck className="w-4 h-4 shrink-0" />
+                <span>Importar Excel / CSV</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('quadrimestres')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'quadrimestres'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <Lock className="w-4 h-4 text-[#ff6ef6]" />
-                Controlo de Quadrimestres
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>Controlo de Quadrimestres</span>
               </button>
 
               <button
+                type="button"
                 onClick={() => setActiveTab('dashboard')}
-                className={`flex items-center gap-2 pb-2 transition-all whitespace-nowrap cursor-pointer ${
+                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap cursor-pointer ${
                   activeTab === 'dashboard'
-                    ? 'text-[#ff6ef6] border-b-2 border-[#ff6ef6]'
-                    : 'text-slate-300 hover:text-white opacity-60 hover:opacity-100'
+                    ? 'bg-[#ff6ef6] text-[#0b1220] shadow-sm font-black'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-800/50'
                 }`}
               >
-                <BarChart3 className="w-4 h-4 text-[#ff6ef6]" />
-                Dashboard Consolidado
+                <BarChart3 className="w-4 h-4 shrink-0" />
+                <span>Dashboard Consolidado</span>
               </button>
             </>
           )}
 
-        </div>
+        </nav>
 
       </div>
     </header>
