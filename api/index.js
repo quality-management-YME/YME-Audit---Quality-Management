@@ -20747,8 +20747,16 @@ async function withTimeout(promise, ms = 2500, fallback) {
   ]);
 }
 function getDatabaseConnectionString() {
-  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || process.env.SUPABASE_DB_URL || process.env.VERCEL_POSTGRES_URL;
-  return dbUrl && dbUrl.trim().length > 0 ? dbUrl.trim() : null;
+  const direct = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.STORAGE_URL || process.env.STORAGE_DATABASE_URL || process.env.STORAGE_POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || process.env.NEON_DATABASE_URL || process.env.SUPABASE_DB_URL || process.env.VERCEL_POSTGRES_URL;
+  if (direct && direct.trim().length > 0) {
+    return direct.trim();
+  }
+  for (const [key, val] of Object.entries(process.env)) {
+    if (typeof val === "string" && (val.startsWith("postgres://") || val.startsWith("postgresql://"))) {
+      return val.trim();
+    }
+  }
+  return null;
 }
 function isDatabaseConfigured() {
   return Boolean(getDatabaseConnectionString());

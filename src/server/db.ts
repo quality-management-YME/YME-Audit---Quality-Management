@@ -25,14 +25,30 @@ export async function withTimeout<T>(promise: Promise<T>, ms = 2500, fallback: T
 }
 
 export function getDatabaseConnectionString(): string | null {
-  const dbUrl =
+  const direct =
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
+    process.env.STORAGE_URL ||
+    process.env.STORAGE_DATABASE_URL ||
+    process.env.STORAGE_POSTGRES_URL ||
     process.env.POSTGRES_PRISMA_URL ||
     process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.NEON_DATABASE_URL ||
     process.env.SUPABASE_DB_URL ||
     process.env.VERCEL_POSTGRES_URL;
-  return dbUrl && dbUrl.trim().length > 0 ? dbUrl.trim() : null;
+
+  if (direct && direct.trim().length > 0) {
+    return direct.trim();
+  }
+
+  // Dynamic discovery across all environment variables for any postgres connection string
+  for (const [key, val] of Object.entries(process.env)) {
+    if (typeof val === 'string' && (val.startsWith('postgres://') || val.startsWith('postgresql://'))) {
+      return val.trim();
+    }
+  }
+
+  return null;
 }
 
 /**
