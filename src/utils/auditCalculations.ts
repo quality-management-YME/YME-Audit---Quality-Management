@@ -103,47 +103,48 @@ export function getGlobalProgressPct(
 
 /**
  * Determines whether an objective was worked in a specific audit period (Q1, Q2, Q3, Final).
- * An objective is considered worked in the period if:
- * 1. It has an active submission with an evidence link, OR
- * 2. It has an evaluated document audit score or formatting evaluation for the period, OR
- * 3. It has recorded activity/increment in that period (q1Achieved, q2Achieved, q3Achieved, finalAchieved or incrementAchieved > 0).
+ * An objective is considered worked and included in the period report ONLY if:
+ * 1. It has an active submission in this period (obj.submissions[period]).
+ * 2. For Documento Elegível: It has an evidence link submitted AND was evaluated by the auditor.
+ * 3. For Atividade Simples: It has a positive increment recorded for this period (> 0) or submitted evidence.
  */
 export function isObjectiveWorkedInPeriod(
   obj: SMARTObjective,
   period: AuditPeriod
 ): boolean {
   const sub = obj.submissions?.[period];
-
-  // 1. Evidence link present
-  if (sub?.evidenceLink && sub.evidenceLink.trim() !== '') {
-    return true;
+  if (!sub) {
+    return false;
   }
 
-  // 2. Evaluated document score or formatting evaluation recorded
-  if (sub?.finalDocumentScore !== undefined || (sub?.formattingEvaluation && sub.formattingEvaluation.score !== undefined)) {
-    return true;
+  const isDoc =
+    sub.submissionType === 'Documento Elegível' ||
+    (obj.tipoAtividade === 'Documento' && sub.submissionType !== 'Atividade Simples');
+  const isActivity =
+    sub.submissionType === 'Atividade Simples' ||
+    (obj.tipoAtividade === 'Atividade' && sub.submissionType !== 'Documento Elegível');
+
+  const hasEvidenceLink = Boolean(sub.evidenceLink && sub.evidenceLink.trim() !== '');
+  const hasEvaluation = Boolean(
+    sub.finalDocumentScore !== undefined ||
+    (sub.formattingEvaluation && sub.formattingEvaluation.score !== undefined)
+  );
+  const hasIncrement = Boolean(sub.incrementAchieved !== undefined && sub.incrementAchieved > 0);
+
+  if (isDoc) {
+    // Para Documento Elegível:
+    // Deve existir submissão com link de evidência E avaliação pelo auditor
+    return hasEvidenceLink && hasEvaluation;
   }
 
-  // 3. Submissions with explicit increment
-  if (sub?.incrementAchieved !== undefined && sub.incrementAchieved > 0) {
-    return true;
+  if (isActivity) {
+    // Para Atividade Simples:
+    // Deve existir incremento registado no período (> 0) ou evidência submetida
+    return hasIncrement || hasEvidenceLink;
   }
 
-  // 4. Period-specific achieved metric
-  if (period === 'Q1' && (obj.q1Achieved > 0 || (typeof obj.q1Status === 'number' && obj.q1Status > 0))) {
-    return true;
-  }
-  if (period === 'Q2' && (obj.q2Achieved > 0 || (typeof obj.q2Status === 'number' && obj.q2Status > 0))) {
-    return true;
-  }
-  if (period === 'Q3' && (obj.q3Achieved > 0 || (typeof obj.q3Status === 'number' && obj.q3Status > 0))) {
-    return true;
-  }
-  if (period === 'Final' && (obj.finalAchieved > 0 || (typeof obj.finalStatus === 'number' && obj.finalStatus > 0))) {
-    return true;
-  }
-
-  return false;
+  // Fallback genérico:
+  return (hasEvidenceLink && hasEvaluation) || hasIncrement;
 }
 
 /**

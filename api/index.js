@@ -21843,28 +21843,23 @@ function getPeriodCompliancePct(obj, period) {
 }
 function isObjectiveWorkedInPeriod(obj, period) {
   const sub = obj.submissions?.[period];
-  if (sub?.evidenceLink && sub.evidenceLink.trim() !== "") {
-    return true;
+  if (!sub) {
+    return false;
   }
-  if (sub?.finalDocumentScore !== void 0 || sub?.formattingEvaluation && sub.formattingEvaluation.score !== void 0) {
-    return true;
+  const isDoc = sub.submissionType === "Documento Eleg\xEDvel" || obj.tipoAtividade === "Documento" && sub.submissionType !== "Atividade Simples";
+  const isActivity = sub.submissionType === "Atividade Simples" || obj.tipoAtividade === "Atividade" && sub.submissionType !== "Documento Eleg\xEDvel";
+  const hasEvidenceLink = Boolean(sub.evidenceLink && sub.evidenceLink.trim() !== "");
+  const hasEvaluation = Boolean(
+    sub.finalDocumentScore !== void 0 || sub.formattingEvaluation && sub.formattingEvaluation.score !== void 0
+  );
+  const hasIncrement = Boolean(sub.incrementAchieved !== void 0 && sub.incrementAchieved > 0);
+  if (isDoc) {
+    return hasEvidenceLink && hasEvaluation;
   }
-  if (sub?.incrementAchieved !== void 0 && sub.incrementAchieved > 0) {
-    return true;
+  if (isActivity) {
+    return hasIncrement || hasEvidenceLink;
   }
-  if (period === "Q1" && (obj.q1Achieved > 0 || typeof obj.q1Status === "number" && obj.q1Status > 0)) {
-    return true;
-  }
-  if (period === "Q2" && (obj.q2Achieved > 0 || typeof obj.q2Status === "number" && obj.q2Status > 0)) {
-    return true;
-  }
-  if (period === "Q3" && (obj.q3Achieved > 0 || typeof obj.q3Status === "number" && obj.q3Status > 0)) {
-    return true;
-  }
-  if (period === "Final" && (obj.finalAchieved > 0 || typeof obj.finalStatus === "number" && obj.finalStatus > 0)) {
-    return true;
-  }
-  return false;
+  return hasEvidenceLink && hasEvaluation || hasIncrement;
 }
 function computeDepartmentMetrics(objectives, department, period = "Q3", manualImpactScore) {
   const deptObjectives = objectives.filter(

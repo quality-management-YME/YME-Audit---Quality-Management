@@ -361,6 +361,17 @@ it('Cenário F: Objetivo anual não trabalhado em Q2 é excluído da tabela Q2',
   assert.strictEqual(isObjectiveWorkedInPeriod(objWorkedQ1Only, 'Q1'), true);
   assert.strictEqual(isObjectiveWorkedInPeriod(objWorkedQ1Only, 'Q2'), false);
 
+  // Even if raw Excel import has q2Achieved > 0, without a Q2 submission it must be false
+  const objWithRawQ2AchievedNoSubmission = {
+    ...objWorkedQ1Only,
+    q2Achieved: 1,
+    q2Percentage: 100,
+    submissions: {
+      Q1: objWorkedQ1Only.submissions.Q1
+    }
+  };
+  assert.strictEqual(isObjectiveWorkedInPeriod(objWithRawQ2AchievedNoSubmission, 'Q2'), false);
+
   const reportQ2 = generateGoogleDocsReport([objWorkedQ1Only], 'Executive Board', 'Q2');
   assert.strictEqual(reportQ2.submittedObjectives.length, 0);
   assert.ok(reportQ2.rawHtmlContent.includes('Nenhum objetivo SMART foi trabalhado/submetido'));
