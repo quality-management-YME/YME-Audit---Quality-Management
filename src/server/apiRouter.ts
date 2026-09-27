@@ -26,8 +26,12 @@ import {
   getInterdepartmentalImpacts,
   setInterdepartmentalImpact,
   isPeriodSubmissionsLocked,
-  setPeriodSubmissionsLock
+  setPeriodSubmissionsLock,
+  persistToDiskAsync,
+  getFullDataStoreSnapshot,
+  restoreDataStoreSnapshot
 } from './dataStore.ts';
+import { isDatabaseConfigured } from './db.ts';
 import { evaluateDocumentCompliance } from './gemini.ts';
 import { duplicateAndPopulateGoogleDoc, isGoogleDriveConfigured, fetchGoogleDocPdfBuffer } from './googleDocsService.ts';
 
@@ -177,9 +181,30 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     res.end(JSON.stringify(data));
   };
 
-  // 1. Health check
+  // 1. Health check & System Diagnostic
   if (url === '/api/health' && method === 'GET') {
-    sendJson(200, { status: 'ok', time: new Date().toISOString() });
+    const isConfigured = isDatabaseConfigured();
+    sendJson(200, {
+      status: 'ok',
+      databaseConfigured: isConfigured,
+      time: new Date().toISOString()
+    });
+    return true;
+  }
+
+  // 1b. System Status & Diagnostic (Database and Data Store status)
+  if (url === '/api/system/status' && method === 'GET') {
+    const isConfigured = isDatabaseConfigured();
+    const objectives = getObjectives();
+    const snapshot = getFullDataStoreSnapshot();
+    sendJson(200, {
+      status: 'ok',
+      databaseConfigured: isConfigured,
+      databaseType: isConfigured ? 'PostgreSQL (Persistent Database)' : 'Local File / In-Memory (Ephemeral without DATABASE_URL on Vercel)',
+      objectivesCount: objectives.length,
+      updatedAt: snapshot.updatedAt,
+      version: snapshot.version
+    });
     return true;
   }
 
@@ -256,6 +281,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
     const body = await parseJsonBody(req);
     const updated = updateQuadrimestres(body.quadrimestres || []);
+    await persistToDiskAsync();
     sendJson(200, { success: true, quadrimestres: updated });
     return true;
   }
@@ -289,6 +315,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
     const body = await parseJsonBody(req);
     const saved = saveObjective(body);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: saved });
     return true;
   }
@@ -306,6 +333,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
       return true;
     }
     const result = importObjectives(objectives, mode === 'replace' ? 'replace' : 'merge');
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
@@ -319,6 +347,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     const body = await parseJsonBody(req);
     const mode = body?.mode === 'clear_all' ? 'clear_all' : 'reset_audits';
     const result = resetAllData(mode);
+    await persistToDiskAsync();
     sendJson(200, { success: true, message: mode === 'clear_all' ? 'Base de dados esvaziada com sucesso.' : 'Dados de auditoria de todos os objetivos restaurados a zero.', result });
     return true;
   }
@@ -336,7 +365,38 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
       return true;
     }
     const result = resetAuditData(department, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, message: `Auditoria de ${department} (${period}) restaurada a zero.`, result });
+    return true;
+  }
+
+  // 10b. Backup: Download JSON Snapshot (Editor only)
+  if (url === '/api/data/backup' && method === 'GET') {
+    if (!session || session.role !== 'Editor') {
+      sendJson(403, { error: 'Apenas o Editor pode descarregar cópias de segurança.' });
+      return true;
+    }
+    const snapshot = getFullDataStoreSnapshot();
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="YME_Audit_Backup_${new Date().toISOString().slice(0, 10)}.json"`);
+    res.end(JSON.stringify(snapshot, null, 2));
+    return true;
+  }
+
+  // 10c. Backup: Restore from JSON Snapshot (Editor only)
+  if (url === '/api/data/restore-backup' && method === 'POST') {
+    if (!session || session.role !== 'Editor') {
+      sendJson(403, { error: 'Apenas o Editor pode restaurar cópias de segurança.' });
+      return true;
+    }
+    const body = await parseJsonBody(req);
+    try {
+      const result = await restoreDataStoreSnapshot(body);
+      sendJson(200, { success: true, message: 'Cópia de segurança restaurada com sucesso.', result });
+    } catch (err: any) {
+      sendJson(400, { error: err?.message || 'Falha ao restaurar cópia de segurança.' });
+    }
     return true;
   }
 
@@ -375,6 +435,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const updatedObjectives = submitBatchEvidence(submissions, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objectives: updatedObjectives });
     return true;
   }
@@ -390,6 +451,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const updatedQuads = setPeriodSubmissionsLock(period, Boolean(locked));
+    await persistToDiskAsync();
     sendJson(200, { success: true, quadrimestres: updatedQuads });
     return true;
   }
@@ -423,6 +485,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
       incrementAchieved,
       session.role
     );
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -450,6 +513,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const success = deleteSubmission(objId, period);
+    await persistToDiskAsync();
     sendJson(200, { success });
     return true;
   }
@@ -484,6 +548,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
       finalScore,
       session.role
     );
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -516,6 +581,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const updated = updateActivityMetric(objectiveId, period, numIncrement, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -542,6 +608,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const updated = updateSubmissionType(objectiveId, period, submissionType);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -568,6 +635,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const updated = unlockSubmissionAudit(objectiveId, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -588,6 +656,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const result = concludeDepartmentAudit(department, period, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
@@ -603,6 +672,7 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const result = reopenDepartmentAudit(department, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
@@ -614,67 +684,14 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     return true;
   }
 
-  // 16. AI Compliance
-  if (url === '/api/ai/evaluate-formatting' && method === 'POST') {
-    const body = await parseJsonBody(req);
-    const { documentTitle, documentSnippet, department } = body;
-    if (!documentTitle || !documentSnippet) {
-      sendJson(400, { error: 'documentTitle and documentSnippet are required' });
-      return true;
-    }
-    try {
-      const evaluation = await evaluateDocumentCompliance(
-        documentTitle,
-        documentSnippet,
-        department || 'Geral'
-      );
-      sendJson(200, { success: true, evaluation });
-    } catch (err: any) {
-      sendJson(500, { error: 'Falha ao processar avaliação com IA', details: err.message });
-    }
-    return true;
-  }
-
-  // 21. Reports: Generate Google Doc via Drive API Template Duplication
-  if (url === '/api/reports/generate-google-doc' && method === 'POST') {
-    if (!session || (session.role !== 'Auditor' && session.role !== 'Editor')) {
-      sendJson(403, { error: 'Permissão negada. Apenas Auditor ou Editor podem gerar relatórios.' });
-      return true;
-    }
-
-    const body = await parseJsonBody(req);
-    const { department, period, moderator, secretary, head, supervisor, year } = body;
-
-    const allObjectives = getObjectives();
-    const result = await duplicateAndPopulateGoogleDoc(
-      allObjectives,
-      department,
-      period,
-      { moderator, secretary, head, supervisor, year: Number(year) || 2026 }
-    );
-
-    sendJson(200, result);
-    return true;
-  }
-
-  // 22. Reports: Check Google Drive Configuration Status
-  if (url === '/api/reports/google-drive-status' && method === 'GET') {
-    const isConfigured = isGoogleDriveConfigured();
-    sendJson(200, {
-      isConfigured,
-      templateId: process.env.GOOGLE_DOCS_TEMPLATE_ID || '1fD_47nLuQiDC6fVYO5YRef9H96GAW5AJXqZ4_oobXY0'
-    });
-    return true;
-  }
-
-  // 23. Audits: Get Interdepartmental Impact Scores (Gamification)
+  // 20b. Audits: Get Interdepartmental Impact Scores (Gamification)
   if (url === '/api/audits/interdepartmental-impact' && method === 'GET') {
     const impacts = getInterdepartmentalImpacts();
     sendJson(200, { success: true, impacts });
     return true;
   }
 
-  // 24. Audits: Set Interdepartmental Impact Score (Gamification)
+  // 20c. Audits: Set Interdepartmental Impact Score (Gamification)
   if (url === '/api/audits/interdepartmental-impact' && method === 'POST') {
     if (!session || (session.role !== 'Auditor' && session.role !== 'Editor')) {
       sendJson(403, { error: 'Permissão negada. Apenas Auditor ou Editor podem definir a pontuação de impacto.' });
@@ -696,11 +713,65 @@ export async function handleApiRequest(req: any, res: any): Promise<boolean> {
     }
 
     const result = setInterdepartmentalImpact(department, period, parsedScore);
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
 
-  // 25. Reports: Stream Google Doc PDF
+  // 21. AI Compliance
+  if (url === '/api/ai/evaluate-formatting' && method === 'POST') {
+    const body = await parseJsonBody(req);
+    const { documentTitle, documentSnippet, department } = body;
+    if (!documentTitle || !documentSnippet) {
+      sendJson(400, { error: 'documentTitle and documentSnippet are required' });
+      return true;
+    }
+    try {
+      const evaluation = await evaluateDocumentCompliance(
+        documentTitle,
+        documentSnippet,
+        department || 'Geral'
+      );
+      sendJson(200, { success: true, evaluation });
+    } catch (err: any) {
+      sendJson(500, { error: 'Falha ao processar avaliação com IA', details: err.message });
+    }
+    return true;
+  }
+
+  // 22. Reports: Generate Google Doc via Drive API Template Duplication
+  if (url === '/api/reports/generate-google-doc' && method === 'POST') {
+    if (!session || (session.role !== 'Auditor' && session.role !== 'Editor')) {
+      sendJson(403, { error: 'Permissão negada. Apenas Auditor ou Editor podem gerar relatórios.' });
+      return true;
+    }
+
+    const body = await parseJsonBody(req);
+    const { department, period, moderator, secretary, head, supervisor, year } = body;
+
+    const allObjectives = getObjectives();
+    const result = await duplicateAndPopulateGoogleDoc(
+      allObjectives,
+      department,
+      period,
+      { moderator, secretary, head, supervisor, year: Number(year) || 2026 }
+    );
+
+    sendJson(200, result);
+    return true;
+  }
+
+  // 23. Reports: Check Google Drive Configuration Status
+  if (url === '/api/reports/google-drive-status' && method === 'GET') {
+    const isConfigured = isGoogleDriveConfigured();
+    sendJson(200, {
+      isConfigured,
+      templateId: process.env.GOOGLE_DOCS_TEMPLATE_ID || '1fD_47nLuQiDC6fVYO5YRef9H96GAW5AJXqZ4_oobXY0'
+    });
+    return true;
+  }
+
+  // 24. Reports: Stream Google Doc PDF
   if (url === '/api/reports/pdf-stream' && method === 'GET') {
     if (!session) {
       sendJson(401, { error: 'Autenticação necessária para aceder ao documento de auditoria.' });

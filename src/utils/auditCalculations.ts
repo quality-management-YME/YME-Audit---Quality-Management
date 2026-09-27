@@ -46,6 +46,10 @@ export function getPeriodAchievedValue(
   obj: SMARTObjective,
   period: AuditPeriod
 ): number {
+  const sub = obj.submissions?.[period];
+  if (sub?.incrementAchieved !== undefined && sub.incrementAchieved > 0) {
+    return sub.incrementAchieved;
+  }
   if (period === 'Q1') return obj.q1Achieved || 0;
   if (period === 'Q2') return obj.q2Achieved || 0;
   if (period === 'Q3') return obj.q3Achieved || 0;
@@ -54,12 +58,31 @@ export function getPeriodAchievedValue(
 
 /**
  * Calculates Period Compliance Percentage (0 - 100%) for the analyzed Quadrimestre
- * strictly derived from the central evaluation engine.
+ * strictly derived from the central evaluation engine and period target.
  */
 export function getPeriodCompliancePct(
   obj: SMARTObjective,
   period: AuditPeriod
 ): number {
+  const sub = obj.submissions?.[period];
+  if (sub?.finalDocumentScore !== undefined) {
+    return sub.finalDocumentScore;
+  }
+  if (sub?.formattingEvaluation?.score !== undefined) {
+    return sub.formattingEvaluation.score;
+  }
+
+  const normPer = (obj.periodicidade || 'Anual').trim().toLowerCase();
+  const isAnual = normPer.includes('anual') || (!normPer.includes('quadrimestral') && !normPer.includes('mensal') && !normPer.includes('semestral'));
+
+  if (!isAnual) {
+    const target = getPeriodExpectedTarget(obj, period);
+    const achieved = getPeriodAchievedValue(obj, period);
+    if (target > 0) {
+      return Math.min(100, Math.round((achieved / target) * 100));
+    }
+  }
+
   const timeline = evaluateObjectiveTimeline(obj);
   if (period === 'Q1') return timeline.q1Percentage;
   if (period === 'Q2') return timeline.q2Percentage;
@@ -76,6 +99,51 @@ export function getGlobalProgressPct(
 ): number {
   const timeline = evaluateObjectiveTimeline(obj);
   return timeline.globalProgressPct;
+}
+
+/**
+ * Determines whether an objective was worked in a specific audit period (Q1, Q2, Q3, Final).
+ * An objective is considered worked in the period if:
+ * 1. It has an active submission with an evidence link, OR
+ * 2. It has an evaluated document audit score or formatting evaluation for the period, OR
+ * 3. It has recorded activity/increment in that period (q1Achieved, q2Achieved, q3Achieved, finalAchieved or incrementAchieved > 0).
+ */
+export function isObjectiveWorkedInPeriod(
+  obj: SMARTObjective,
+  period: AuditPeriod
+): boolean {
+  const sub = obj.submissions?.[period];
+
+  // 1. Evidence link present
+  if (sub?.evidenceLink && sub.evidenceLink.trim() !== '') {
+    return true;
+  }
+
+  // 2. Evaluated document score or formatting evaluation recorded
+  if (sub?.finalDocumentScore !== undefined || (sub?.formattingEvaluation && sub.formattingEvaluation.score !== undefined)) {
+    return true;
+  }
+
+  // 3. Submissions with explicit increment
+  if (sub?.incrementAchieved !== undefined && sub.incrementAchieved > 0) {
+    return true;
+  }
+
+  // 4. Period-specific achieved metric
+  if (period === 'Q1' && (obj.q1Achieved > 0 || (typeof obj.q1Status === 'number' && obj.q1Status > 0))) {
+    return true;
+  }
+  if (period === 'Q2' && (obj.q2Achieved > 0 || (typeof obj.q2Status === 'number' && obj.q2Status > 0))) {
+    return true;
+  }
+  if (period === 'Q3' && (obj.q3Achieved > 0 || (typeof obj.q3Status === 'number' && obj.q3Status > 0))) {
+    return true;
+  }
+  if (period === 'Final' && (obj.finalAchieved > 0 || (typeof obj.finalStatus === 'number' && obj.finalStatus > 0))) {
+    return true;
+  }
+
+  return false;
 }
 
 /**

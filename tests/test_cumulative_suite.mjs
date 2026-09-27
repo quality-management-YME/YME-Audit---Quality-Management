@@ -48,8 +48,8 @@ const obj2 = {
 };
 const aspects = synthesizeAspectsToHighlight(obj2, 'Q3');
 assert.ok(!aspects.includes('Nota do auditado'));
-assert.ok(aspects.includes('Não cumpre Estrutura e Navegação'));
-assert.ok(aspects.includes('Não cumpre Capa (50%)'));
+assert.ok(aspects.includes('Estrutura e Navegação (0%)'));
+assert.ok(aspects.includes('Capa (50%)'));
 console.log('PASS: Aspetos a destacar formatado sem notas do auditado:', aspects);
 
 console.log('--- Test 3: Estratégias ---');
@@ -103,7 +103,7 @@ const obj4 = {
   }
 };
 const strats4 = synthesizeStrategies(obj4, 'Q3');
-assert.strictEqual(strats4, '-');
-console.log('PASS: Estratégias sem notas retorna -');
+assert.strictEqual(strats4, 'Nada a apontar');
+console.log('PASS: Estratégias sem notas retorna Nada a apontar');
 
 console.log('ALL TESTS PASSED SUCCESSFULLY!');

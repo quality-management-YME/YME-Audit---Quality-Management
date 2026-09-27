@@ -1,5 +1,10 @@
 import type { SMARTObjective, DepartmentName, AuditPeriod } from '../types.ts';
-import { computeDepartmentMetrics, computeHierarchyForPeriod } from './auditCalculations.ts';
+import {
+  computeDepartmentMetrics,
+  computeHierarchyForPeriod,
+  isObjectiveWorkedInPeriod,
+  getPeriodExpectedTarget
+} from './auditCalculations.ts';
 import { evaluateObjectiveTimeline } from './auditEvaluationEngine.ts';
 import { FORMATTING_MAIN_CRITERIA, CONTENT_MAIN_CRITERIA } from '../data/formatRules.ts';
 
@@ -12,6 +17,19 @@ export interface GeneratedReportData {
   rawHtmlContent: string;
   plainTextContent: string;
   googleAppsScriptCode: string;
+}
+
+export interface SmartTableRow {
+  id: string;
+  numero: string;
+  objetivo: string;
+  aspetos: string;
+  aspetosHtml: string;
+  estrategias: string;
+  estrategiasHtml: string;
+  introspecao: string;
+  estado: string;
+  score: number;
 }
 
 /**
@@ -31,157 +49,166 @@ export function getPeriodDateLabel(period: AuditPeriod, year: number = 2026): { 
 }
 
 /**
+ * Central builder for official 6-column SMART Objectives Table row
+ * Columns: Número | Objetivo a avaliar | Aspetos a destacar | Estratégias | Introspeção | Estado
+ */
+export function buildSmartTableRowData(obj: SMARTObjective, period: AuditPeriod): SmartTableRow {
+  const sub = obj.submissions?.[period];
+  const timeline = evaluateObjectiveTimeline(obj);
+  const periodScore = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
+  const periodAchieved = period === 'Q1' ? timeline.q1Achieved : period === 'Q2' ? timeline.q2Achieved : period === 'Q3' ? timeline.q3Achieved : timeline.finalAchieved;
+  const expectedTarget = getPeriodExpectedTarget(obj, period);
+
+  // Determine whether objective is Activity or Document
+  const isActivity = sub?.submissionType === 'Atividade Simples' || (obj.tipoAtividade === 'Atividade' && sub?.submissionType !== 'Documento Elegível');
+
+  let aspetosText = '';
+  let aspetosHtml = '';
+  let estrategiasText = 'Nada a apontar';
+  let estrategiasHtml = 'Nada a apontar';
+  let score = periodScore;
+
+  if (isActivity) {
+    // 7.1 Atividades e Metas
+    const target = expectedTarget > 0 ? expectedTarget : (obj.resultadoChave > 0 ? obj.resultadoChave : 1);
+    const achieved = periodAchieved;
+    const activityPct = target > 0 ? Math.round((achieved / target) * 100) : periodScore;
+    score = activityPct;
+
+    if (activityPct >= 100 || achieved >= target) {
+      aspetosText = 'Objetivo concluído';
+    } else if (achieved > 0) {
+      if (achieved === 1) {
+        aspetosText = `Execução parcial: registado 1 de ${target} previstos (${activityPct}%)`;
+      } else {
+        aspetosText = `Execução parcial: registados ${achieved} de ${target} previstos (${activityPct}%)`;
+      }
+    } else {
+      aspetosText = `Não executado: registados 0 de ${target} previstos (0%)`;
+    }
+    aspetosHtml = aspetosText;
+    estrategiasText = 'Nada a apontar';
+    estrategiasHtml = 'Nada a apontar';
+  } else {
+    // 8 & 9 Documentos Elegíveis (Formatação & Conteúdo)
+    const formatScore = sub?.formattingEvaluation?.score !== undefined
+      ? sub.formattingEvaluation.score
+      : (sub?.finalDocumentScore !== undefined ? sub.finalDocumentScore : periodScore);
+    
+    score = sub?.finalDocumentScore !== undefined ? sub.finalDocumentScore : formatScore;
+
+    const aspetosLines: string[] = [];
+    aspetosLines.push(`Nota Formatação: ${formatScore}%`);
+
+    let foundFormattingFlaw = false;
+    if (sub?.formattingEvaluation?.criteria) {
+      for (const crit of FORMATTING_MAIN_CRITERIA) {
+        const entry = sub.formattingEvaluation.criteria[crit.id];
+        if (!entry) continue;
+        const rating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
+        if (rating === 'Não Cumpre') {
+          foundFormattingFlaw = true;
+          aspetosLines.push(`${crit.name} (0%)`);
+        } else if (rating === 'Parcial' || (rating as string) === 'Cumpre Parcialmente') {
+          foundFormattingFlaw = true;
+          const pct = typeof entry === 'object' && typeof entry.partialPercentage === 'number' ? entry.partialPercentage : 50;
+          aspetosLines.push(`${crit.name} (${pct}%)`);
+        }
+      }
+    }
+
+    if (!foundFormattingFlaw && formatScore < 100) {
+      aspetosLines.push(`Estrutura e Navegação (${formatScore}%)`);
+    }
+
+    // Content evaluation (if evaluated)
+    if (sub?.contentEvaluation && (sub?.isSampledForContent || sub?.contentEvaluation?.score !== undefined)) {
+      const contentScore = sub.contentEvaluation.score;
+      aspetosLines.push(`Nota Conteúdo: ${contentScore}%`);
+
+      if (sub.contentEvaluation.criteria) {
+        for (const crit of CONTENT_MAIN_CRITERIA) {
+          const entry = sub.contentEvaluation.criteria[crit.id];
+          if (!entry) continue;
+          const rating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
+          if (rating === 'Não Cumpre') {
+            aspetosLines.push(`${crit.name} (0%)`);
+          } else if (rating === 'Parcial' || (rating as string) === 'Cumpre Parcialmente') {
+            const pct = typeof entry === 'object' && typeof entry.partialPercentage === 'number' ? entry.partialPercentage : 50;
+            aspetosLines.push(`${crit.name} (${pct}%)`);
+          }
+        }
+      }
+    }
+
+    aspetosText = aspetosLines.join('\n');
+    aspetosHtml = aspetosLines.join('<br>');
+
+    // 10. Estratégias: auditor comments only
+    const comments: string[] = [];
+    if (sub?.formattingEvaluation?.criteria) {
+      Object.values(sub.formattingEvaluation.criteria).forEach((entry: any) => {
+        if (typeof entry === 'object' && entry?.comment && entry.comment.trim() !== '') {
+          const c = entry.comment.trim();
+          if (!comments.includes(c)) comments.push(c);
+        }
+      });
+    }
+    if (sub?.contentEvaluation?.criteria) {
+      Object.values(sub.contentEvaluation.criteria).forEach((entry: any) => {
+        if (typeof entry === 'object' && entry?.comment && entry.comment.trim() !== '') {
+          const c = entry.comment.trim();
+          if (!comments.includes(c)) comments.push(c);
+        }
+      });
+    }
+    if (sub?.auditorComments && sub.auditorComments.trim() !== '') {
+      const c = sub.auditorComments.trim();
+      if (!comments.includes(c)) comments.push(c);
+    }
+
+    if (comments.length > 0) {
+      estrategiasText = comments.join('\n');
+      estrategiasHtml = comments.join('<br>');
+    } else {
+      estrategiasText = 'Nada a apontar';
+      estrategiasHtml = 'Nada a apontar';
+    }
+  }
+
+  return {
+    id: (obj.id || '').trim(),
+    numero: (obj.id || '').trim(),
+    objetivo: (obj.title || '').trim(),
+    aspetos: aspetosText,
+    aspetosHtml: aspetosHtml,
+    estrategias: estrategiasText,
+    estrategiasHtml: estrategiasHtml,
+    introspecao: '-',
+    estado: `${score}%`,
+    score
+  };
+}
+
+/**
  * Synthesizes "Aspetos a destacar" for a submitted objective
- * Strictly only includes criteria with < 100% (Não Cumpre / Parcial).
- * Never includes auditor or auditado comments (comments belong exclusively to Estratégias).
  */
 export function synthesizeAspectsToHighlight(obj: SMARTObjective, period: AuditPeriod): string {
-  const sub = obj.submissions?.[period];
-  if (!sub) return 'Nada a apontar.';
-
-  const flaws: string[] = [];
-
-  // 1. Check formatting evaluation criteria (strictly < 100%)
-  if (sub.formattingEvaluation?.criteria) {
-    Object.entries(sub.formattingEvaluation.criteria).forEach(([critId, entry]) => {
-      const critObj = FORMATTING_MAIN_CRITERIA.find((c) => c.id === critId);
-      const critName = critObj?.name || critId;
-      const rating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
-
-      if (rating === 'Não Cumpre') {
-        flaws.push(`Não cumpre ${critName}`);
-      } else if (rating === 'Parcial') {
-        const pct = typeof entry === 'object' && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : '';
-        flaws.push(`Não cumpre ${critName}${pct}`);
-      }
-    });
-  }
-
-  // 2. Check content evaluation criteria (strictly < 100%)
-  if (sub.contentEvaluation?.criteria) {
-    Object.entries(sub.contentEvaluation.criteria).forEach(([critId, entry]) => {
-      const critObj = CONTENT_MAIN_CRITERIA.find((c) => c.id === critId);
-      const critName = critObj?.name || critId;
-      const rating = typeof entry === 'object' && entry !== null ? entry.rating : entry;
-
-      if (rating === 'Não Cumpre') {
-        flaws.push(`Conteúdo não cumpre ${critName}`);
-      } else if (rating === 'Parcial') {
-        const pct = typeof entry === 'object' && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : '';
-        flaws.push(`Conteúdo não cumpre ${critName}${pct}`);
-      }
-    });
-  }
-
-  // 3. Fallback for Eligible Document where score < 100 but no individual criteria breakdown was recorded
-  if (sub.submissionType === 'Documento Elegível' || obj.tipoAtividade === 'Documento') {
-    const timeline = evaluateObjectiveTimeline(obj);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    const finalScore = sub.finalDocumentScore ?? sub.formattingEvaluation?.score ?? score;
-    if (finalScore < 100 && flaws.length === 0) {
-      flaws.push(`Não cumpre critérios de formatação (${finalScore}%)`);
-    }
-  }
-
-  // 4. Check activity execution (< 100%)
-  if (sub.submissionType === 'Atividade Simples') {
-    const timeline = evaluateObjectiveTimeline(obj);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    const achieved = period === 'Q1' ? timeline.q1Achieved : period === 'Q2' ? timeline.q2Achieved : period === 'Q3' ? timeline.q3Achieved : timeline.finalAchieved;
-    if (score < 100 && achieved < obj.resultadoChave) {
-      flaws.push(`Execução parcial: registados ${achieved} de ${obj.resultadoChave} previstos (${score}%)`);
-    }
-  }
-
-  if (flaws.length === 0) {
-    return 'Nada a apontar.';
-  }
-
-  return flaws.join('; ');
+  return buildSmartTableRowData(obj, period).aspetos;
 }
 
 /**
  * Generates custom "Estratégias" recommendation for a SMART objective
- * Inequivocamente baseado nos comentários e recomendações do Auditor.
  */
-export function synthesizeStrategies(obj: SMARTObjective, period: AuditPeriod, scoreOverride?: number): string {
-  const sub = obj.submissions?.[period];
-  if (!sub) return '-';
-
-  const timeline = evaluateObjectiveTimeline(obj);
-  const score = scoreOverride !== undefined
-    ? scoreOverride
-    : (period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage);
-
-  if (score >= 100) return '-';
-
-  const strategies: string[] = [];
-
-  // 1. Auditor overall comment
-  if (sub.auditorComments && sub.auditorComments.trim() !== '') {
-    strategies.push(sub.auditorComments.trim());
-  }
-
-  // 2. Custom criteria comments from Auditor (Formatting)
-  if (sub.formattingEvaluation?.criteria) {
-    Object.entries(sub.formattingEvaluation.criteria).forEach(([_, entry]: [string, any]) => {
-      const comment = typeof entry === 'object' && entry?.comment ? entry.comment.trim() : '';
-      if (comment && !strategies.includes(comment)) strategies.push(comment);
-    });
-  }
-
-  // 3. Custom criteria comments from Auditor (Content)
-  if (sub.contentEvaluation?.criteria) {
-    Object.entries(sub.contentEvaluation.criteria).forEach(([_, entry]: [string, any]) => {
-      const comment = typeof entry === 'object' && entry?.comment ? entry.comment.trim() : '';
-      if (comment && !strategies.includes(comment)) strategies.push(comment);
-    });
-  }
-
-  // 4. Default actionable recommendations if no custom comment was entered
-  if (strategies.length === 0) {
-    if (sub.formattingEvaluation?.criteria) {
-      const hasCapaFlaw = sub.formattingEvaluation.criteria['capa']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['capa']?.rating === 'Parcial';
-      const hasEstruturaFlaw = sub.formattingEvaluation.criteria['estrutura']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['estrutura']?.rating === 'Parcial';
-      const hasTipografiaFlaw = sub.formattingEvaluation.criteria['tipografia']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['tipografia']?.rating === 'Parcial';
-      const hasEspacamentosFlaw = sub.formattingEvaluation.criteria['espacamentos']?.rating === 'Não Cumpre' || sub.formattingEvaluation.criteria['espacamentos']?.rating === 'Parcial';
-
-      if (hasCapaFlaw) strategies.push('Garantir conformidade com as normas da capa YME (logótipo, data, versão e sem numeração).');
-      if (hasEstruturaFlaw) strategies.push('Garantir atualização automática do índice e paginação rigorosa antes da submissão.');
-      if (hasTipografiaFlaw) strategies.push('Rever tipografia institucional (Open Sans), cores institucionais e alinhamento do texto.');
-      if (hasEspacamentosFlaw) strategies.push('Ajustar espaçamentos (1,4 entrelinhas, quebras de página entre temas e linhas em branco nos subtítulos).');
-    }
-
-    if (sub.contentEvaluation?.criteria) {
-      const hasContentFlaw = Object.values(sub.contentEvaluation.criteria).some((c: any) => c.rating === 'Não Cumpre' || c.rating === 'Parcial');
-      if (hasContentFlaw) {
-        strategies.push('Aprofundar a fundamentação dos resultados e incluir evidências qualitativas detalhadas.');
-      }
-    }
-  }
-
-  if (strategies.length === 0) {
-    return '-';
-  }
-
-  return strategies.join('; ');
+export function synthesizeStrategies(obj: SMARTObjective, period: AuditPeriod, _scoreOverride?: number): string {
+  return buildSmartTableRowData(obj, period).estrategias;
 }
 
 /**
- * Generates custom "Introspeção" observation for a SMART objective
+ * Generates custom "Introspeção" observation for a SMART objective (Strictly "-")
  */
-export function synthesizeIntrospection(obj: SMARTObjective, period: AuditPeriod): string {
-  const timeline = evaluateObjectiveTimeline(obj);
-  const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-  const periodicidade = obj.periodicidade || 'Anual';
-
-  if (score >= 100) {
-    return `Objetivo ${periodicidade.toLowerCase()} com meta (${obj.resultadoChave}) integralmente atingida no período.`;
-  }
-  if (score > 0) {
-    return `Objetivo ${periodicidade.toLowerCase()} em progresso regular (${score}% concluído), com entregas contínuas planeadas para os próximos microciclos.`;
-  }
-  return `Objetivo ${periodicidade.toLowerCase()} com início de execução calendarizado para as fases seguintes.`;
+export function synthesizeIntrospection(_obj: SMARTObjective, _period: AuditPeriod): string {
+  return '-';
 }
 
 /**
@@ -199,12 +226,10 @@ export function generateGoogleAppsScriptCode(
   const hierarchy = computeHierarchyForPeriod(objectives, department, period);
   const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
 
-  const submittedObjs = deptObjs.filter(
-    (o) => Boolean(
-      (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
-      (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
-    )
-  );
+  // Deduplicate and filter strictly worked in period
+  const uniqueDeptObjs = deptObjs.filter((o, idx, arr) => arr.findIndex((x) => x.id === o.id) === idx);
+  const submittedObjs = uniqueDeptObjs.filter((o) => isObjectiveWorkedInPeriod(o, period));
+  const smartRows = submittedObjs.map((obj) => buildSmartTableRowData(obj, period));
 
   const bestResp = hierarchy.areaRespMetrics.slice(0, 3);
   const worstResp = hierarchy.areaRespMetrics.slice(-2);
@@ -223,12 +248,12 @@ export function generateGoogleAppsScriptCode(
 
   const diffBinNonBin = (metrics.progressoInterno - metrics.binaryPercentage).toFixed(1);
 
-  const smartRowScripts = submittedObjs.map((obj) => {
-    const aspects = synthesizeAspectsToHighlight(obj, period).replace(/"/g, '\\"');
-    const timeline = evaluateObjectiveTimeline(obj);
-    const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-    const strat = synthesizeStrategies(obj, period, score).replace(/"/g, '\\"');
-    return `    [ "${obj.id}", "${obj.title.replace(/"/g, '\\"')}", "${aspects}", "${strat}", "-", "${score}%" ]`;
+  const smartRowScripts = smartRows.map((row) => {
+    const num = row.numero.replace(/"/g, '\\"');
+    const obj = row.objetivo.replace(/"/g, '\\"');
+    const asp = row.aspetos.replace(/"/g, '\\"').replace(/\n/g, '\\n');
+    const str = row.estrategias.replace(/"/g, '\\"').replace(/\n/g, '\\n');
+    return `    [ "${num}", "${obj}", "${asp}", "${str}", "-", "${row.estado}" ]`;
   }).join(',\n');
 
   return `/**
@@ -358,16 +383,13 @@ export function generateGoogleDocsReport(
   const metrics = computeDepartmentMetrics(objectives, department, period, manualImpactScore);
   const hierarchy = computeHierarchyForPeriod(objectives, department, period);
 
-  // Objectives strictly belonging to department
+  // Objectives strictly belonging to department (deduplicated)
   const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
+  const uniqueDeptObjs = deptObjs.filter((o, idx, arr) => arr.findIndex((x) => x.id === o.id) === idx);
 
-  // Filter ONLY objectives that were actually submitted by Director in this period
-  const submittedObjs = deptObjs.filter(
-    (o) => Boolean(
-      (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
-      (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
-    )
-  );
+  // Filter ONLY objectives that were actually worked/submitted in this period
+  const submittedObjs = uniqueDeptObjs.filter((o) => isObjectiveWorkedInPeriod(o, period));
+  const smartRows = submittedObjs.map((obj) => buildSmartTableRowData(obj, period));
 
   const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
   const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
@@ -664,38 +686,31 @@ Neste capítulo, avalia-se qualitativamente cada objetivo SMART dado como atingi
 <table>
   <thead>
     <tr>
-      <th style="width: 10%;">Número</th>
-      <th style="width: 25%;">Objetivo a avaliar</th>
+      <th style="width: 12%;">Número</th>
+      <th style="width: 24%;">Objetivo a avaliar</th>
       <th style="width: 32%;">Aspetos a destacar</th>
-      <th style="width: 15%;">Estratégias</th>
-      <th style="width: 10%;">Introspeção</th>
-      <th style="width: 8%; text-align: center;">Estado</th>
+      <th style="width: 18%;">Estratégias</th>
+      <th style="width: 7%; text-align: center;">Introspeção</th>
+      <th style="width: 7%; text-align: center;">Estado</th>
     </tr>
   </thead>
   <tbody>
-    ${submittedObjs.length === 0 ? `
+    ${smartRows.length === 0 ? `
     <tr>
       <td colspan="6" style="text-align: center; color: #64748b; font-style: italic; padding: 20px;">
-        Nenhum objetivo SMART foi submetido com evidências para este período (${fullLabel}).
+        Nenhum objetivo SMART foi trabalhado/submetido para este período (${fullLabel}).
       </td>
     </tr>
-    ` : submittedObjs.map((obj) => {
-      const aspects = synthesizeAspectsToHighlight(obj, period);
-      const timeline = evaluateObjectiveTimeline(obj);
-      const score = period === 'Q1' ? timeline.q1Percentage : period === 'Q2' ? timeline.q2Percentage : period === 'Q3' ? timeline.q3Percentage : timeline.finalPercentage;
-      const strats = synthesizeStrategies(obj, period, score);
-
-      return `
+    ` : smartRows.map((row) => `
       <tr>
-        <td style="font-family: monospace; font-weight: 700; color: #151e33;">${obj.id}</td>
-        <td><strong>${obj.title}</strong></td>
-        <td>${aspects}</td>
-        <td>${strats}</td>
-        <td>-</td>
-        <td style="font-weight: 800; text-align: center; color: #151e33;">${score}%</td>
+        <td style="font-family: monospace; font-weight: 700; color: #151e33;">${row.numero}</td>
+        <td><strong>${row.objetivo}</strong></td>
+        <td>${row.aspetosHtml}</td>
+        <td>${row.estrategiasHtml}</td>
+        <td style="text-align: center; font-weight: 600;">${row.introspecao}</td>
+        <td style="font-weight: 800; text-align: center; color: #151e33;">${row.estado}</td>
       </tr>
-      `;
-    }).join('')}
+    `).join('')}
   </tbody>
 </table>
 
@@ -968,8 +983,8 @@ A Auditoria Interna Departamental na Young Minho Enterprise revela-se como uma a
 - Submissão dos documentos: ${generalParamStatus}
 - Agendamento da reunião: Atingido dentro do prazo
 
-3. AVALIAÇÃO OBJETIVOS SMART (SUBMETIDOS NO PERÍODO)
-${submittedObjs.map(o => `[${o.id}] ${o.title} | Aspetos: ${synthesizeAspectsToHighlight(o, period)} | Estratégias: ${synthesizeStrategies(o, period)} | Introspeção: - | Estado: ${period === 'Q1' ? o.q1Percentage : period === 'Q2' ? o.q2Percentage : period === 'Q3' ? o.q3Percentage : o.finalPercentage}%`).join('\n')}
+3. AVALIAÇÃO OBJETIVOS SMART (TRABALHADOS NO PERÍODO)
+${smartRows.map((r) => `[${r.numero}] ${r.objetivo} | Aspetos: ${r.aspetos.replace(/\n/g, ' / ')} | Estratégias: ${r.estrategias.replace(/\n/g, ' / ')} | Introspeção: - | Estado: ${r.estado}`).join('\n') || '- Nenhum objetivo trabalhado no período'}
 
 4. PROGRESSO INTERNO & ANÁLISE GERAL
 - Total Objetivos: ${metrics.totalObjectives}

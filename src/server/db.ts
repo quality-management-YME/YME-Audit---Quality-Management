@@ -24,16 +24,26 @@ export async function withTimeout<T>(promise: Promise<T>, ms = 2500, fallback: T
   ]);
 }
 
+export function getDatabaseConnectionString(): string | null {
+  const dbUrl =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.POSTGRES_URL_NON_POOLING ||
+    process.env.SUPABASE_DB_URL ||
+    process.env.VERCEL_POSTGRES_URL;
+  return dbUrl && dbUrl.trim().length > 0 ? dbUrl.trim() : null;
+}
+
 /**
  * Checks if a PostgreSQL database URL is configured in environment
  */
 export function isDatabaseConfigured(): boolean {
-  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
-  return Boolean(dbUrl && dbUrl.trim().length > 0);
+  return Boolean(getDatabaseConnectionString());
 }
 
 /**
- * Gets or initializes the PostgreSQL connection pool safely with tight serverless timeouts
+ * Gets or initializes the PostgreSQL connection pool safely with resilient serverless timeouts
  */
 export function getDbPool(): any {
   if (!isDatabaseConfigured()) {
@@ -42,16 +52,16 @@ export function getDbPool(): any {
 
   if (!pool && Pool) {
     try {
-      const connectionString = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || '').trim();
+      const connectionString = getDatabaseConnectionString() || '';
 
       pool = new Pool({
         connectionString,
         ssl: connectionString.includes('localhost') || connectionString.includes('127.0.0.1')
           ? false
           : { rejectUnauthorized: false },
-        max: 3,
-        idleTimeoutMillis: 15000,
-        connectionTimeoutMillis: 2500
+        max: 5,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 5000
       });
       pool.on('error', (err: any) => {
         console.error('[Database Pool Error (Handled)]:', err?.message || String(err));
@@ -106,7 +116,7 @@ export async function initDbSchema(): Promise<boolean> {
 }
 
 /**
- * Loads a JSON state document from PostgreSQL with strict timeout
+ * Loads a JSON state document from PostgreSQL with resilient timeout
  */
 export async function loadStateFromDb(key = 'main_store'): Promise<{ data: any; version: number } | null> {
   const p = getDbPool();
@@ -129,13 +139,13 @@ export async function loadStateFromDb(key = 'main_store'): Promise<{ data: any; 
         return null;
       }
     })(),
-    2500,
+    6000,
     null
   );
 }
 
 /**
- * Saves a JSON state document to PostgreSQL with optimistic locking and strict timeout
+ * Saves a JSON state document to PostgreSQL with atomic upsert and resilient timeout
  */
 export async function saveStateToDb(
   key = 'main_store',
@@ -166,12 +176,12 @@ export async function saveStateToDb(
             }
           }
 
-          // Upsert fallback
+          // Atomic upsert fallback
           const upsertRes = await client.query(
             `INSERT INTO yme_data_store (key, data, version, updated_at)
              VALUES ($1, $2, 1, CURRENT_TIMESTAMP)
              ON CONFLICT (key)
-             DO UPDATE SET data = $2, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
+             DO UPDATE SET data = EXCLUDED.data, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
              RETURNING version;`,
             [key, JSON.stringify(data)]
           );
@@ -185,7 +195,7 @@ export async function saveStateToDb(
         return { success: false, newVersion: 0 };
       }
     })(),
-    2500,
+    6000,
     { success: false, newVersion: 0 }
   );
 }

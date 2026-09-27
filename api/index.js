@@ -20372,6 +20372,20 @@ function formatStateDisplay(val, isActivityAnnual = false) {
   if (val >= 1 && !isActivityAnnual) return 1;
   return Number(val.toFixed(3).replace(/0$/, ""));
 }
+function getPeriodExpectedTargetByPeriodicity(periodicidade, totalMeta, period) {
+  const meta = totalMeta > 0 ? totalMeta : 1;
+  const normPer = (periodicidade || "Anual").trim().toLowerCase();
+  if (normPer.includes("mensal")) {
+    return 3 * meta;
+  }
+  if (normPer.includes("quadrimestral") || normPer.includes("trimestral")) {
+    return meta;
+  }
+  if (normPer.includes("semestral")) {
+    return meta;
+  }
+  return meta;
+}
 function evaluateObjectiveTimeline(obj, inputs) {
   const meta = obj.resultadoChave > 0 ? obj.resultadoChave : 1;
   const periodicidade = (obj.periodicidade || "Anual").trim();
@@ -20732,9 +20746,12 @@ async function withTimeout(promise, ms = 2500, fallback) {
     timeoutPromise
   ]);
 }
+function getDatabaseConnectionString() {
+  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || process.env.POSTGRES_URL_NON_POOLING || process.env.SUPABASE_DB_URL || process.env.VERCEL_POSTGRES_URL;
+  return dbUrl && dbUrl.trim().length > 0 ? dbUrl.trim() : null;
+}
 function isDatabaseConfigured() {
-  const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL;
-  return Boolean(dbUrl && dbUrl.trim().length > 0);
+  return Boolean(getDatabaseConnectionString());
 }
 function getDbPool() {
   if (!isDatabaseConfigured()) {
@@ -20742,13 +20759,13 @@ function getDbPool() {
   }
   if (!pool && Pool) {
     try {
-      const connectionString = (process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || "").trim();
+      const connectionString = getDatabaseConnectionString() || "";
       pool = new Pool({
         connectionString,
         ssl: connectionString.includes("localhost") || connectionString.includes("127.0.0.1") ? false : { rejectUnauthorized: false },
-        max: 3,
-        idleTimeoutMillis: 15e3,
-        connectionTimeoutMillis: 2500
+        max: 5,
+        idleTimeoutMillis: 3e4,
+        connectionTimeoutMillis: 5e3
       });
       pool.on("error", (err) => {
         console.error("[Database Pool Error (Handled)]:", err?.message || String(err));
@@ -20812,7 +20829,7 @@ async function loadStateFromDb(key = "main_store") {
         return null;
       }
     })(),
-    2500,
+    6e3,
     null
   );
 }
@@ -20841,7 +20858,7 @@ async function saveStateToDb(key = "main_store", data, expectedVersion) {
             `INSERT INTO yme_data_store (key, data, version, updated_at)
              VALUES ($1, $2, 1, CURRENT_TIMESTAMP)
              ON CONFLICT (key)
-             DO UPDATE SET data = $2, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
+             DO UPDATE SET data = EXCLUDED.data, version = yme_data_store.version + 1, updated_at = CURRENT_TIMESTAMP
              RETURNING version;`,
             [key, JSON.stringify(data)]
           );
@@ -20854,7 +20871,7 @@ async function saveStateToDb(key = "main_store", data, expectedVersion) {
         return { success: false, newVersion: 0 };
       }
     })(),
-    2500,
+    6e3,
     { success: false, newVersion: 0 }
   );
 }
@@ -21463,6 +21480,30 @@ function setInterdepartmentalImpact(department, period, score) {
   persistToDisk();
   return { success: true, key, score: normalizedScore };
 }
+function getFullDataStoreSnapshot() {
+  if (inMemoryObjectives.length === 0) {
+    initDataStore();
+  }
+  return {
+    version: currentDbVersion,
+    updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    quadrimestres: inMemoryQuadrimestres,
+    concludedAudits: inMemoryConcludedAudits,
+    interdepartmentalImpacts: inMemoryInterdepartmentalImpacts,
+    objectives: inMemoryObjectives
+  };
+}
+async function restoreDataStoreSnapshot(snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.objectives)) {
+    throw new Error("Formato de ficheiro de c\xF3pia de seguran\xE7a inv\xE1lido. \xC9 esperado um ficheiro JSON com a lista de objetivos.");
+  }
+  inMemoryObjectives = ensureUniqueObjectiveIds(snapshot.objectives).map(normalizeObjective);
+  inMemoryQuadrimestres = Array.isArray(snapshot.quadrimestres) && snapshot.quadrimestres.length > 0 ? snapshot.quadrimestres : JSON.parse(JSON.stringify(INITIAL_QUADRIMESTRES));
+  inMemoryConcludedAudits = snapshot.concludedAudits || {};
+  inMemoryInterdepartmentalImpacts = snapshot.interdepartmentalImpacts || {};
+  await persistToDiskAsync();
+  return { success: true, objectivesCount: inMemoryObjectives.length };
+}
 
 // src/server/gemini.ts
 import { GoogleGenAI } from "@google/genai";
@@ -21752,12 +21793,70 @@ var CONTENT_MAIN_CRITERIA = [
 ];
 
 // src/utils/auditCalculations.ts
+function getPeriodExpectedTarget(obj, period) {
+  return getPeriodExpectedTargetByPeriodicity(
+    obj.periodicidade || "Anual",
+    obj.resultadoChave || 1,
+    period
+  );
+}
+function getPeriodAchievedValue(obj, period) {
+  const sub = obj.submissions?.[period];
+  if (sub?.incrementAchieved !== void 0 && sub.incrementAchieved > 0) {
+    return sub.incrementAchieved;
+  }
+  if (period === "Q1") return obj.q1Achieved || 0;
+  if (period === "Q2") return obj.q2Achieved || 0;
+  if (period === "Q3") return obj.q3Achieved || 0;
+  return obj.finalAchieved || 0;
+}
 function getPeriodCompliancePct(obj, period) {
+  const sub = obj.submissions?.[period];
+  if (sub?.finalDocumentScore !== void 0) {
+    return sub.finalDocumentScore;
+  }
+  if (sub?.formattingEvaluation?.score !== void 0) {
+    return sub.formattingEvaluation.score;
+  }
+  const normPer = (obj.periodicidade || "Anual").trim().toLowerCase();
+  const isAnual = normPer.includes("anual") || !normPer.includes("quadrimestral") && !normPer.includes("mensal") && !normPer.includes("semestral");
+  if (!isAnual) {
+    const target = getPeriodExpectedTarget(obj, period);
+    const achieved = getPeriodAchievedValue(obj, period);
+    if (target > 0) {
+      return Math.min(100, Math.round(achieved / target * 100));
+    }
+  }
   const timeline = evaluateObjectiveTimeline(obj);
   if (period === "Q1") return timeline.q1Percentage;
   if (period === "Q2") return timeline.q2Percentage;
   if (period === "Q3") return timeline.q3Percentage;
   return timeline.finalPercentage;
+}
+function isObjectiveWorkedInPeriod(obj, period) {
+  const sub = obj.submissions?.[period];
+  if (sub?.evidenceLink && sub.evidenceLink.trim() !== "") {
+    return true;
+  }
+  if (sub?.finalDocumentScore !== void 0 || sub?.formattingEvaluation && sub.formattingEvaluation.score !== void 0) {
+    return true;
+  }
+  if (sub?.incrementAchieved !== void 0 && sub.incrementAchieved > 0) {
+    return true;
+  }
+  if (period === "Q1" && (obj.q1Achieved > 0 || typeof obj.q1Status === "number" && obj.q1Status > 0)) {
+    return true;
+  }
+  if (period === "Q2" && (obj.q2Achieved > 0 || typeof obj.q2Status === "number" && obj.q2Status > 0)) {
+    return true;
+  }
+  if (period === "Q3" && (obj.q3Achieved > 0 || typeof obj.q3Status === "number" && obj.q3Status > 0)) {
+    return true;
+  }
+  if (period === "Final" && (obj.finalAchieved > 0 || typeof obj.finalStatus === "number" && obj.finalStatus > 0)) {
+    return true;
+  }
+  return false;
 }
 function computeDepartmentMetrics(objectives, department, period = "Q3", manualImpactScore) {
   const deptObjectives = objectives.filter(
@@ -21959,101 +22058,127 @@ function getPeriodDateLabel(period, year = 2026) {
   }
   return { monthYear: `Dezembro, ${year}`, fullLabel: `Auditoria Final ${year}`, shortPeriod: "Auditoria Final" };
 }
-function synthesizeAspectsToHighlight(obj, period) {
+function buildSmartTableRowData(obj, period) {
   const sub = obj.submissions?.[period];
-  if (!sub) return "Nada a apontar.";
-  const flaws = [];
-  if (sub.formattingEvaluation?.criteria) {
-    Object.entries(sub.formattingEvaluation.criteria).forEach(([critId, entry]) => {
-      const critObj = FORMATTING_MAIN_CRITERIA.find((c) => c.id === critId);
-      const critName = critObj?.name || critId;
-      const rating = typeof entry === "object" && entry !== null ? entry.rating : entry;
-      if (rating === "N\xE3o Cumpre") {
-        flaws.push(`N\xE3o cumpre ${critName}`);
-      } else if (rating === "Parcial") {
-        const pct = typeof entry === "object" && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : "";
-        flaws.push(`N\xE3o cumpre ${critName}${pct}`);
-      }
-    });
-  }
-  if (sub.contentEvaluation?.criteria) {
-    Object.entries(sub.contentEvaluation.criteria).forEach(([critId, entry]) => {
-      const critObj = CONTENT_MAIN_CRITERIA.find((c) => c.id === critId);
-      const critName = critObj?.name || critId;
-      const rating = typeof entry === "object" && entry !== null ? entry.rating : entry;
-      if (rating === "N\xE3o Cumpre") {
-        flaws.push(`Conte\xFAdo n\xE3o cumpre ${critName}`);
-      } else if (rating === "Parcial") {
-        const pct = typeof entry === "object" && entry?.partialPercentage ? ` (${entry.partialPercentage}%)` : "";
-        flaws.push(`Conte\xFAdo n\xE3o cumpre ${critName}${pct}`);
-      }
-    });
-  }
-  if (sub.submissionType === "Documento Eleg\xEDvel" || obj.tipoAtividade === "Documento") {
-    const timeline = evaluateObjectiveTimeline(obj);
-    const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-    const finalScore = sub.finalDocumentScore ?? sub.formattingEvaluation?.score ?? score;
-    if (finalScore < 100 && flaws.length === 0) {
-      flaws.push(`N\xE3o cumpre crit\xE9rios de formata\xE7\xE3o (${finalScore}%)`);
-    }
-  }
-  if (sub.submissionType === "Atividade Simples") {
-    const timeline = evaluateObjectiveTimeline(obj);
-    const score = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-    const achieved = period === "Q1" ? timeline.q1Achieved : period === "Q2" ? timeline.q2Achieved : period === "Q3" ? timeline.q3Achieved : timeline.finalAchieved;
-    if (score < 100 && achieved < obj.resultadoChave) {
-      flaws.push(`Execu\xE7\xE3o parcial: registados ${achieved} de ${obj.resultadoChave} previstos (${score}%)`);
-    }
-  }
-  if (flaws.length === 0) {
-    return "Nada a apontar.";
-  }
-  return flaws.join("; ");
-}
-function synthesizeStrategies(obj, period, scoreOverride) {
-  const sub = obj.submissions?.[period];
-  if (!sub) return "-";
   const timeline = evaluateObjectiveTimeline(obj);
-  const score = scoreOverride !== void 0 ? scoreOverride : period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
-  if (score >= 100) return "-";
-  const strategies = [];
-  if (sub.auditorComments && sub.auditorComments.trim() !== "") {
-    strategies.push(sub.auditorComments.trim());
-  }
-  if (sub.formattingEvaluation?.criteria) {
-    Object.entries(sub.formattingEvaluation.criteria).forEach(([_, entry]) => {
-      const comment = typeof entry === "object" && entry?.comment ? entry.comment.trim() : "";
-      if (comment && !strategies.includes(comment)) strategies.push(comment);
-    });
-  }
-  if (sub.contentEvaluation?.criteria) {
-    Object.entries(sub.contentEvaluation.criteria).forEach(([_, entry]) => {
-      const comment = typeof entry === "object" && entry?.comment ? entry.comment.trim() : "";
-      if (comment && !strategies.includes(comment)) strategies.push(comment);
-    });
-  }
-  if (strategies.length === 0) {
-    if (sub.formattingEvaluation?.criteria) {
-      const hasCapaFlaw = sub.formattingEvaluation.criteria["capa"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["capa"]?.rating === "Parcial";
-      const hasEstruturaFlaw = sub.formattingEvaluation.criteria["estrutura"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["estrutura"]?.rating === "Parcial";
-      const hasTipografiaFlaw = sub.formattingEvaluation.criteria["tipografia"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["tipografia"]?.rating === "Parcial";
-      const hasEspacamentosFlaw = sub.formattingEvaluation.criteria["espacamentos"]?.rating === "N\xE3o Cumpre" || sub.formattingEvaluation.criteria["espacamentos"]?.rating === "Parcial";
-      if (hasCapaFlaw) strategies.push("Garantir conformidade com as normas da capa YME (log\xF3tipo, data, vers\xE3o e sem numera\xE7\xE3o).");
-      if (hasEstruturaFlaw) strategies.push("Garantir atualiza\xE7\xE3o autom\xE1tica do \xEDndice e pagina\xE7\xE3o rigorosa antes da submiss\xE3o.");
-      if (hasTipografiaFlaw) strategies.push("Rever tipografia institucional (Open Sans), cores institucionais e alinhamento do texto.");
-      if (hasEspacamentosFlaw) strategies.push("Ajustar espa\xE7amentos (1,4 entrelinhas, quebras de p\xE1gina entre temas e linhas em branco nos subt\xEDtulos).");
+  const periodScore = period === "Q1" ? timeline.q1Percentage : period === "Q2" ? timeline.q2Percentage : period === "Q3" ? timeline.q3Percentage : timeline.finalPercentage;
+  const periodAchieved = period === "Q1" ? timeline.q1Achieved : period === "Q2" ? timeline.q2Achieved : period === "Q3" ? timeline.q3Achieved : timeline.finalAchieved;
+  const expectedTarget = getPeriodExpectedTarget(obj, period);
+  const isActivity = sub?.submissionType === "Atividade Simples" || obj.tipoAtividade === "Atividade" && sub?.submissionType !== "Documento Eleg\xEDvel";
+  let aspetosText = "";
+  let aspetosHtml = "";
+  let estrategiasText = "Nada a apontar";
+  let estrategiasHtml = "Nada a apontar";
+  let score = periodScore;
+  if (isActivity) {
+    const target = expectedTarget > 0 ? expectedTarget : obj.resultadoChave > 0 ? obj.resultadoChave : 1;
+    const achieved = periodAchieved;
+    const activityPct = target > 0 ? Math.round(achieved / target * 100) : periodScore;
+    score = activityPct;
+    if (activityPct >= 100 || achieved >= target) {
+      aspetosText = "Objetivo conclu\xEDdo";
+    } else if (achieved > 0) {
+      if (achieved === 1) {
+        aspetosText = `Execu\xE7\xE3o parcial: registado 1 de ${target} previstos (${activityPct}%)`;
+      } else {
+        aspetosText = `Execu\xE7\xE3o parcial: registados ${achieved} de ${target} previstos (${activityPct}%)`;
+      }
+    } else {
+      aspetosText = `N\xE3o executado: registados 0 de ${target} previstos (0%)`;
     }
-    if (sub.contentEvaluation?.criteria) {
-      const hasContentFlaw = Object.values(sub.contentEvaluation.criteria).some((c) => c.rating === "N\xE3o Cumpre" || c.rating === "Parcial");
-      if (hasContentFlaw) {
-        strategies.push("Aprofundar a fundamenta\xE7\xE3o dos resultados e incluir evid\xEAncias qualitativas detalhadas.");
+    aspetosHtml = aspetosText;
+    estrategiasText = "Nada a apontar";
+    estrategiasHtml = "Nada a apontar";
+  } else {
+    const formatScore = sub?.formattingEvaluation?.score !== void 0 ? sub.formattingEvaluation.score : sub?.finalDocumentScore !== void 0 ? sub.finalDocumentScore : periodScore;
+    score = sub?.finalDocumentScore !== void 0 ? sub.finalDocumentScore : formatScore;
+    const aspetosLines = [];
+    aspetosLines.push(`Nota Formata\xE7\xE3o: ${formatScore}%`);
+    let foundFormattingFlaw = false;
+    if (sub?.formattingEvaluation?.criteria) {
+      for (const crit of FORMATTING_MAIN_CRITERIA) {
+        const entry = sub.formattingEvaluation.criteria[crit.id];
+        if (!entry) continue;
+        const rating = typeof entry === "object" && entry !== null ? entry.rating : entry;
+        if (rating === "N\xE3o Cumpre") {
+          foundFormattingFlaw = true;
+          aspetosLines.push(`${crit.name} (0%)`);
+        } else if (rating === "Parcial" || rating === "Cumpre Parcialmente") {
+          foundFormattingFlaw = true;
+          const pct = typeof entry === "object" && typeof entry.partialPercentage === "number" ? entry.partialPercentage : 50;
+          aspetosLines.push(`${crit.name} (${pct}%)`);
+        }
       }
     }
+    if (!foundFormattingFlaw && formatScore < 100) {
+      aspetosLines.push(`Estrutura e Navega\xE7\xE3o (${formatScore}%)`);
+    }
+    if (sub?.contentEvaluation && (sub?.isSampledForContent || sub?.contentEvaluation?.score !== void 0)) {
+      const contentScore = sub.contentEvaluation.score;
+      aspetosLines.push(`Nota Conte\xFAdo: ${contentScore}%`);
+      if (sub.contentEvaluation.criteria) {
+        for (const crit of CONTENT_MAIN_CRITERIA) {
+          const entry = sub.contentEvaluation.criteria[crit.id];
+          if (!entry) continue;
+          const rating = typeof entry === "object" && entry !== null ? entry.rating : entry;
+          if (rating === "N\xE3o Cumpre") {
+            aspetosLines.push(`${crit.name} (0%)`);
+          } else if (rating === "Parcial" || rating === "Cumpre Parcialmente") {
+            const pct = typeof entry === "object" && typeof entry.partialPercentage === "number" ? entry.partialPercentage : 50;
+            aspetosLines.push(`${crit.name} (${pct}%)`);
+          }
+        }
+      }
+    }
+    aspetosText = aspetosLines.join("\n");
+    aspetosHtml = aspetosLines.join("<br>");
+    const comments = [];
+    if (sub?.formattingEvaluation?.criteria) {
+      Object.values(sub.formattingEvaluation.criteria).forEach((entry) => {
+        if (typeof entry === "object" && entry?.comment && entry.comment.trim() !== "") {
+          const c = entry.comment.trim();
+          if (!comments.includes(c)) comments.push(c);
+        }
+      });
+    }
+    if (sub?.contentEvaluation?.criteria) {
+      Object.values(sub.contentEvaluation.criteria).forEach((entry) => {
+        if (typeof entry === "object" && entry?.comment && entry.comment.trim() !== "") {
+          const c = entry.comment.trim();
+          if (!comments.includes(c)) comments.push(c);
+        }
+      });
+    }
+    if (sub?.auditorComments && sub.auditorComments.trim() !== "") {
+      const c = sub.auditorComments.trim();
+      if (!comments.includes(c)) comments.push(c);
+    }
+    if (comments.length > 0) {
+      estrategiasText = comments.join("\n");
+      estrategiasHtml = comments.join("<br>");
+    } else {
+      estrategiasText = "Nada a apontar";
+      estrategiasHtml = "Nada a apontar";
+    }
   }
-  if (strategies.length === 0) {
-    return "-";
-  }
-  return strategies.join("; ");
+  return {
+    id: (obj.id || "").trim(),
+    numero: (obj.id || "").trim(),
+    objetivo: (obj.title || "").trim(),
+    aspetos: aspetosText,
+    aspetosHtml,
+    estrategias: estrategiasText,
+    estrategiasHtml,
+    introspecao: "-",
+    estado: `${score}%`,
+    score
+  };
+}
+function synthesizeAspectsToHighlight(obj, period) {
+  return buildSmartTableRowData(obj, period).aspetos;
+}
+function synthesizeStrategies(obj, period, _scoreOverride) {
+  return buildSmartTableRowData(obj, period).estrategias;
 }
 
 // src/server/googleDocsService.ts
@@ -22299,11 +22424,8 @@ async function duplicateAndPopulateGoogleDoc(objectives, department, period, met
     const metrics = computeDepartmentMetrics(objectives, department, period, manualImpact);
     const hierarchy = computeHierarchyForPeriod(objectives, department, period);
     const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
-    const submittedObjs = deptObjs.filter(
-      (o) => Boolean(
-        o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== "" || period === "Q2" && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink)
-      )
-    );
+    const uniqueDeptObjs = deptObjs.filter((o, idx, arr) => arr.findIndex((x) => x.id === o.id) === idx);
+    const submittedObjs = uniqueDeptObjs.filter((o) => isObjectiveWorkedInPeriod(o, period));
     const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
     const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
     const areaChaveList = hierarchy.areaChaveMetrics;
@@ -22459,25 +22581,22 @@ ${sharedText}`
     }
     if (submittedObjs.length > 0) {
       const firstObj = submittedObjs[0];
-      const timeline1 = evaluateObjectiveTimeline(firstObj);
-      const score1 = period === "Q1" ? timeline1.q1Percentage : period === "Q2" ? timeline1.q2Percentage : period === "Q3" ? timeline1.q3Percentage : timeline1.finalPercentage;
-      const aspects1 = synthesizeAspectsToHighlight(firstObj, period);
-      const strat1 = synthesizeStrategies(firstObj, period, score1);
+      const row1 = buildSmartTableRowData(firstObj, period);
       replacements.push(
-        { find: "E.3.1.1.", replace: firstObj.id },
-        { find: "Auditoria e An\xE1lise Estrat\xE9gica", replace: firstObj.title },
-        { find: "Avaliar o estado desse objetivo: o que \xE9 ou n\xE3o verificado atrav\xE9s dos documentos submetidos", replace: aspects1 },
-        { find: "O que podem fazer para melhorar. Isto se houver alguma margem de melhoria", replace: strat1 },
-        { find: "Apontamentos acerca da defini\xE7\xE3o do objetivo (altera\xE7\xF5es na periodicidade, resultado-chave, respons\xE1veis, etc.)", replace: " " },
-        { find: "Percentagem estado final (folha 0.3)", replace: `${score1}%` }
+        { find: "E.3.1.1.", replace: row1.numero },
+        { find: "Auditoria e An\xE1lise Estrat\xE9gica", replace: row1.objetivo },
+        { find: "Avaliar o estado desse objetivo: o que \xE9 ou n\xE3o verificado atrav\xE9s dos documentos submetidos", replace: row1.aspetos },
+        { find: "O que podem fazer para melhorar. Isto se houver alguma margem de melhoria", replace: row1.estrategias },
+        { find: "Apontamentos acerca da defini\xE7\xE3o do objetivo (altera\xE7\xF5es na periodicidade, resultado-chave, respons\xE1veis, etc.)", replace: "-" },
+        { find: "Percentagem estado final (folha 0.3)", replace: row1.estado }
       );
     } else {
       replacements.push(
         { find: "E.3.1.1.", replace: "-" },
-        { find: "Auditoria e An\xE1lise Estrat\xE9gica", replace: "Nenhum objetivo SMART submetido com evid\xEAncias para este per\xEDodo." },
+        { find: "Auditoria e An\xE1lise Estrat\xE9gica", replace: "Nenhum objetivo SMART trabalhado/submetido para este per\xEDodo." },
         { find: "Avaliar o estado desse objetivo: o que \xE9 ou n\xE3o verificado atrav\xE9s dos documentos submetidos", replace: "-" },
         { find: "O que podem fazer para melhorar. Isto se houver alguma margem de melhoria", replace: "-" },
-        { find: "Apontamentos acerca da defini\xE7\xE3o do objetivo (altera\xE7\xF5es na periodicidade, resultado-chave, respons\xE1veis, etc.)", replace: " " },
+        { find: "Apontamentos acerca da defini\xE7\xE3o do objetivo (altera\xE7\xF5es na periodicidade, resultado-chave, respons\xE1veis, etc.)", replace: "-" },
         { find: "Percentagem estado final (folha 0.3)", replace: "-" }
       );
     }
@@ -22808,7 +22927,26 @@ async function handleApiRequest(req, res) {
     res.end(JSON.stringify(data));
   };
   if (url === "/api/health" && method === "GET") {
-    sendJson(200, { status: "ok", time: (/* @__PURE__ */ new Date()).toISOString() });
+    const isConfigured = isDatabaseConfigured();
+    sendJson(200, {
+      status: "ok",
+      databaseConfigured: isConfigured,
+      time: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return true;
+  }
+  if (url === "/api/system/status" && method === "GET") {
+    const isConfigured = isDatabaseConfigured();
+    const objectives = getObjectives();
+    const snapshot = getFullDataStoreSnapshot();
+    sendJson(200, {
+      status: "ok",
+      databaseConfigured: isConfigured,
+      databaseType: isConfigured ? "PostgreSQL (Persistent Database)" : "Local File / In-Memory (Ephemeral without DATABASE_URL on Vercel)",
+      objectivesCount: objectives.length,
+      updatedAt: snapshot.updatedAt,
+      version: snapshot.version
+    });
     return true;
   }
   if (url === "/api/auth/login" && method === "POST") {
@@ -22871,6 +23009,7 @@ async function handleApiRequest(req, res) {
     }
     const body = await parseJsonBody(req);
     const updated = updateQuadrimestres(body.quadrimestres || []);
+    await persistToDiskAsync();
     sendJson(200, { success: true, quadrimestres: updated });
     return true;
   }
@@ -22901,6 +23040,7 @@ async function handleApiRequest(req, res) {
     }
     const body = await parseJsonBody(req);
     const saved = saveObjective(body);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: saved });
     return true;
   }
@@ -22916,6 +23056,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const result = importObjectives(objectives, mode === "replace" ? "replace" : "merge");
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
@@ -22927,6 +23068,7 @@ async function handleApiRequest(req, res) {
     const body = await parseJsonBody(req);
     const mode = body?.mode === "clear_all" ? "clear_all" : "reset_audits";
     const result = resetAllData(mode);
+    await persistToDiskAsync();
     sendJson(200, { success: true, message: mode === "clear_all" ? "Base de dados esvaziada com sucesso." : "Dados de auditoria de todos os objetivos restaurados a zero.", result });
     return true;
   }
@@ -22942,7 +23084,34 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const result = resetAuditData(department, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, message: `Auditoria de ${department} (${period}) restaurada a zero.`, result });
+    return true;
+  }
+  if (url === "/api/data/backup" && method === "GET") {
+    if (!session || session.role !== "Editor") {
+      sendJson(403, { error: "Apenas o Editor pode descarregar c\xF3pias de seguran\xE7a." });
+      return true;
+    }
+    const snapshot = getFullDataStoreSnapshot();
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/json");
+    res.setHeader("Content-Disposition", `attachment; filename="YME_Audit_Backup_${(/* @__PURE__ */ new Date()).toISOString().slice(0, 10)}.json"`);
+    res.end(JSON.stringify(snapshot, null, 2));
+    return true;
+  }
+  if (url === "/api/data/restore-backup" && method === "POST") {
+    if (!session || session.role !== "Editor") {
+      sendJson(403, { error: "Apenas o Editor pode restaurar c\xF3pias de seguran\xE7a." });
+      return true;
+    }
+    const body = await parseJsonBody(req);
+    try {
+      const result = await restoreDataStoreSnapshot(body);
+      sendJson(200, { success: true, message: "C\xF3pia de seguran\xE7a restaurada com sucesso.", result });
+    } catch (err) {
+      sendJson(400, { error: err?.message || "Falha ao restaurar c\xF3pia de seguran\xE7a." });
+    }
     return true;
   }
   if (url === "/api/submissions/batch" && method === "POST") {
@@ -22973,6 +23142,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const updatedObjectives = submitBatchEvidence(submissions, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objectives: updatedObjectives });
     return true;
   }
@@ -22984,6 +23154,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const updatedQuads = setPeriodSubmissionsLock(period, Boolean(locked));
+    await persistToDiskAsync();
     sendJson(200, { success: true, quadrimestres: updatedQuads });
     return true;
   }
@@ -23011,6 +23182,7 @@ async function handleApiRequest(req, res) {
       incrementAchieved,
       session.role
     );
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -23032,6 +23204,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const success = deleteSubmission(objId, period);
+    await persistToDiskAsync();
     sendJson(200, { success });
     return true;
   }
@@ -23060,6 +23233,7 @@ async function handleApiRequest(req, res) {
       finalScore,
       session.role
     );
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -23085,6 +23259,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const updated = updateActivityMetric(objectiveId, period, numIncrement, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -23105,6 +23280,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const updated = updateSubmissionType(objectiveId, period, submissionType);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -23125,6 +23301,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const updated = unlockSubmissionAudit(objectiveId, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, objective: updated });
     return true;
   }
@@ -23140,6 +23317,7 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const result = concludeDepartmentAudit(department, period, session.role);
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
@@ -23151,12 +23329,39 @@ async function handleApiRequest(req, res) {
       return true;
     }
     const result = reopenDepartmentAudit(department, period);
+    await persistToDiskAsync();
     sendJson(200, { success: true, result });
     return true;
   }
   if (url === "/api/audits/conclusions" && method === "GET") {
     const conclusions = getAuditConclusions();
     sendJson(200, { success: true, conclusions });
+    return true;
+  }
+  if (url === "/api/audits/interdepartmental-impact" && method === "GET") {
+    const impacts = getInterdepartmentalImpacts();
+    sendJson(200, { success: true, impacts });
+    return true;
+  }
+  if (url === "/api/audits/interdepartmental-impact" && method === "POST") {
+    if (!session || session.role !== "Auditor" && session.role !== "Editor") {
+      sendJson(403, { error: "Permiss\xE3o negada. Apenas Auditor ou Editor podem definir a pontua\xE7\xE3o de impacto." });
+      return true;
+    }
+    const body = await parseJsonBody(req);
+    const { department, period, impactScore } = body;
+    if (!department || !period || impactScore === void 0) {
+      sendJson(400, { error: "department, period e impactScore s\xE3o obrigat\xF3rios." });
+      return true;
+    }
+    const parsedScore = Number(impactScore);
+    if (isNaN(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+      sendJson(400, { error: "A pontua\xE7\xE3o de impacto deve ser um n\xFAmero entre 0 e 100." });
+      return true;
+    }
+    const result = setInterdepartmentalImpact(department, period, parsedScore);
+    await persistToDiskAsync();
+    sendJson(200, { success: true, result });
     return true;
   }
   if (url === "/api/ai/evaluate-formatting" && method === "POST") {
@@ -23201,31 +23406,6 @@ async function handleApiRequest(req, res) {
       isConfigured,
       templateId: process.env.GOOGLE_DOCS_TEMPLATE_ID || "1fD_47nLuQiDC6fVYO5YRef9H96GAW5AJXqZ4_oobXY0"
     });
-    return true;
-  }
-  if (url === "/api/audits/interdepartmental-impact" && method === "GET") {
-    const impacts = getInterdepartmentalImpacts();
-    sendJson(200, { success: true, impacts });
-    return true;
-  }
-  if (url === "/api/audits/interdepartmental-impact" && method === "POST") {
-    if (!session || session.role !== "Auditor" && session.role !== "Editor") {
-      sendJson(403, { error: "Permiss\xE3o negada. Apenas Auditor ou Editor podem definir a pontua\xE7\xE3o de impacto." });
-      return true;
-    }
-    const body = await parseJsonBody(req);
-    const { department, period, impactScore } = body;
-    if (!department || !period || impactScore === void 0) {
-      sendJson(400, { error: "department, period e impactScore s\xE3o obrigat\xF3rios." });
-      return true;
-    }
-    const parsedScore = Number(impactScore);
-    if (isNaN(parsedScore) || parsedScore < 0 || parsedScore > 100) {
-      sendJson(400, { error: "A pontua\xE7\xE3o de impacto deve ser um n\xFAmero entre 0 e 100." });
-      return true;
-    }
-    const result = setInterdepartmentalImpact(department, period, parsedScore);
-    sendJson(200, { success: true, result });
     return true;
   }
   if (url === "/api/reports/pdf-stream" && method === "GET") {

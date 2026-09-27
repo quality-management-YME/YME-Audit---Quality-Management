@@ -17,6 +17,7 @@ const testFiles = [
   'tests/test_audit_direct_goals_evidence_flow.mjs',
   'tests/test_google_drive_and_dashboard.mjs',
   'tests/test_all_serverless_endpoints.mjs',
+  'tests/test_smart_table_and_coherence.mjs',
   'tests/e2e_full_workflow_test.mjs'
 ];
 

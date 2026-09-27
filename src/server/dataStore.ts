@@ -865,3 +865,39 @@ export function setInterdepartmentalImpact(
   persistToDisk();
   return { success: true, key, score: normalizedScore };
 }
+
+/**
+ * Gets the complete database snapshot for backup export
+ */
+export function getFullDataStoreSnapshot() {
+  if (inMemoryObjectives.length === 0) {
+    initDataStore();
+  }
+  return {
+    version: currentDbVersion,
+    updatedAt: new Date().toISOString(),
+    quadrimestres: inMemoryQuadrimestres,
+    concludedAudits: inMemoryConcludedAudits,
+    interdepartmentalImpacts: inMemoryInterdepartmentalImpacts,
+    objectives: inMemoryObjectives
+  };
+}
+
+/**
+ * Restores the complete database state from a backup snapshot
+ */
+export async function restoreDataStoreSnapshot(snapshot: any): Promise<{ success: boolean; objectivesCount: number }> {
+  if (!snapshot || !Array.isArray(snapshot.objectives)) {
+    throw new Error('Formato de ficheiro de cópia de segurança inválido. É esperado um ficheiro JSON com a lista de objetivos.');
+  }
+
+  inMemoryObjectives = ensureUniqueObjectiveIds(snapshot.objectives).map(normalizeObjective);
+  inMemoryQuadrimestres = Array.isArray(snapshot.quadrimestres) && snapshot.quadrimestres.length > 0
+    ? snapshot.quadrimestres
+    : JSON.parse(JSON.stringify(INITIAL_QUADRIMESTRES));
+  inMemoryConcludedAudits = snapshot.concludedAudits || {};
+  inMemoryInterdepartmentalImpacts = snapshot.interdepartmentalImpacts || {};
+
+  await persistToDiskAsync();
+  return { success: true, objectivesCount: inMemoryObjectives.length };
+}

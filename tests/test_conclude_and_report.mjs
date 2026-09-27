@@ -105,7 +105,7 @@ testAssert(reportData.submittedObjectives[0].id === 'DD.1.1', 'Objetivo submetid
 
 // Test aspects synthesis
 const aspects = synthesizeAspectsToHighlight(mockObjs[0], 'Q2');
-testAssert(aspects.includes('Não cumpre Estrutura e Navegação'), 'Aspetos a destacar sumariza critérios Não Cumpre');
+testAssert(aspects.includes('Estrutura e Navegação (0%)'), 'Aspetos a destacar sumariza critérios Não Cumpre');
 
 // Test strategies synthesis
 const strats = synthesizeStrategies(mockObjs[0], 'Q2');

@@ -185,9 +185,9 @@ assert.ok(!aspects.includes('Capa'), 'Critério Capa (100%) NÃO deve aparecer n
 assert.ok(!aspects.includes('Rigor'), 'Critério Rigor (100%) NÃO deve aparecer nos aspetos a destacar');
 assert.ok(!aspects.includes('Nota interna do auditado'), 'Nota pessoal do Auditado NÃO deve aparecer no relatório');
 assert.ok(!aspects.includes('Índice desatualizado'), 'Comentário do Auditor NÃO deve ser duplicado nos Aspetos');
-assert.ok(aspects.includes('Não cumpre Estrutura e Navegação (60%)'), 'Estrutura (60%) DEVE aparecer');
-assert.ok(aspects.includes('Não cumpre Espaçamentos e Quebras'), 'Espaçamentos (Não Cumpre) DEVE aparecer');
-assert.ok(aspects.includes('Conteúdo não cumpre Usabilidade (50%)'), 'Usabilidade (50%) DEVE aparecer');
+assert.ok(aspects.includes('Estrutura e Navegação (60%)'), 'Estrutura (60%) DEVE aparecer');
+assert.ok(aspects.includes('Espaçamentos e Quebras (0%)'), 'Espaçamentos (0%) DEVE aparecer');
+assert.ok(aspects.includes('Usabilidade (50%)'), 'Usabilidade (50%) DEVE aparecer');
 
 const strategies = synthesizeStrategies(mockObj, 'Q3', 77);
 console.log('Estratégias geradas:\n  ->', strategies);

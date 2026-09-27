@@ -108,7 +108,7 @@ async function runStrixAudit() {
       role: 'Auditado',
       department: 'Quality Management',
       period: 'Q3',
-      password: 'auditado'
+      password: 'audioqt'
     });
     record(
       'STRIX-AUTH-01',
@@ -123,7 +123,7 @@ async function runStrixAudit() {
       role: 'Auditor',
       department: 'Quality Management',
       period: 'Q3',
-      password: 'qm'
+      password: 'audirqt'
     });
     record(
       'STRIX-AUTH-02',
@@ -137,7 +137,7 @@ async function runStrixAudit() {
     const loginEditor = await sendReq(port, 'POST', '/api/auth/login', {
       role: 'Editor',
       period: 'Q3',
-      password: 'admin'
+      password: 'koalidade+++'
     });
     record(
       'STRIX-AUTH-03',
@@ -436,8 +436,8 @@ async function runStrixAudit() {
     record(
       'STRIX-MATH-03',
       'Calculations',
-      'Progresso Interno Não Binário exato de 69.06% no Q2',
-      Math.abs(ddQ2Metrics.progressoInterno - 69.06) < 0.05,
+      'Progresso Interno Não Binário exato de 66.90% no Q2',
+      Math.abs(ddQ2Metrics.progressoInterno - 66.90) < 0.05,
       `Progresso: ${ddQ2Metrics.progressoInterno}%`
     );
 

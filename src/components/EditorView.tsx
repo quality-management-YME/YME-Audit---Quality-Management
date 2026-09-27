@@ -9,6 +9,7 @@ import {
 import { ALL_DEPARTMENTS } from '../data/constants';
 import { parseExcelOrCsvFile, ParsedRowResult } from '../utils/excelParser';
 import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
+import { getStoredToken } from '../utils/authUtils';
 import {
   LayoutDashboard,
   FileSpreadsheet,
@@ -33,7 +34,8 @@ import {
   RotateCcw,
   Check,
   Sparkles,
-  AlertCircle
+  AlertCircle,
+  Database
 } from 'lucide-react';
 
 interface EditorViewProps {
@@ -312,6 +314,66 @@ export const EditorView: React.FC<EditorViewProps> = ({
     }
   };
 
+  // Download complete JSON backup
+  const handleDownloadBackup = async () => {
+    try {
+      const token = getStoredToken();
+      const res = await fetch('/api/data/backup', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) throw new Error('Falha ao descarregar cópia de segurança.');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `YME_Audit_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      alert(`Erro ao descarregar cópia de segurança: ${err.message || String(err)}`);
+    }
+  };
+
+  // Restore complete JSON backup
+  const handleRestoreBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const confirmRestore = window.confirm(
+      'Tens a certeza que desejas restaurar esta cópia de segurança? Todos os dados atuais serão substituídos pelo ficheiro selecionado.'
+    );
+    if (!confirmRestore) {
+      e.target.value = '';
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const json = JSON.parse(text);
+      const token = getStoredToken();
+      const res = await fetch('/api/data/restore-backup', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(json)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Falha ao restaurar cópia de segurança.');
+      }
+      alert('Cópia de segurança restaurada com sucesso! A aplicação será atualizada.');
+      window.location.reload();
+    } catch (err: any) {
+      alert(`Erro ao restaurar cópia de segurança: ${err.message || String(err)}`);
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6 font-sans">
       
@@ -330,16 +392,40 @@ export const EditorView: React.FC<EditorViewProps> = ({
             Gestão & Controlo de Auditorias YME
           </h2>
           <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-            Edição de objetivos, importação/merge de folhas de cálculo Excel/CSV, gestão de bloqueios de quadrimestres e restauração de dados.
+            Edição de objetivos, importação/merge de folhas de cálculo Excel/CSV, gestão de bloqueios de quadrimestres, cópias de segurança e persistência de dados.
           </p>
         </div>
 
-        {/* Reset Buttons */}
-        <div className="flex flex-wrap items-center gap-3">
+        {/* Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleDownloadBackup}
+            title="Descarregar ficheiro JSON com todos os objetivos e auditorias"
+            className="bg-emerald-700/80 hover:bg-emerald-600 text-white border border-emerald-500/60 font-bold uppercase text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-200" />
+            <span>Descarregar Backup JSON</span>
+          </button>
+
+          <label
+            title="Restaurar a base de dados a partir de um ficheiro JSON de backup"
+            className="bg-blue-700/80 hover:bg-blue-600 text-white border border-blue-500/60 font-bold uppercase text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+          >
+            <Upload className="w-3.5 h-3.5 text-blue-200" />
+            <span>Restaurar Backup JSON</span>
+            <input
+              type="file"
+              accept=".json"
+              onChange={handleRestoreBackupFile}
+              className="hidden"
+            />
+          </label>
+
           <button
             type="button"
             onClick={() => setShowResetAuditModal(true)}
-            className="bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 hover:border-[#ff6ef6] font-bold uppercase text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+            className="bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 hover:border-[#ff6ef6] font-bold uppercase text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
           >
             <RotateCcw className="w-3.5 h-3.5 text-[#ff6ef6]" />
             <span>Restaurar Quadrimestre</span>
@@ -348,7 +434,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
           <button
             type="button"
             onClick={() => setShowResetAllAuditsModal(true)}
-            className="bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 border border-rose-800/80 hover:border-rose-500 font-bold uppercase text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+            className="bg-rose-950/60 hover:bg-rose-900/80 text-rose-200 border border-rose-800/80 hover:border-rose-500 font-bold uppercase text-xs px-3.5 py-2.5 rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
           >
             <RotateCcw className="w-3.5 h-3.5 text-rose-400" />
             <span>Restaurar Todos os Dados</span>

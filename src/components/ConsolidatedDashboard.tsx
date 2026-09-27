@@ -1,12 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { SMARTObjective, DepartmentName, AuditPeriod } from '../types';
-import {
-  computeDepartmentMetrics,
-  getPeriodCompliancePct,
-  getGlobalProgressPct,
-  getAuditStatus,
-  getPeriodExpectedTarget
-} from '../utils/auditCalculations';
+import { computeDepartmentMetrics } from '../utils/auditCalculations';
 import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine';
 import {
   PieChart,
@@ -670,110 +664,6 @@ export const ConsolidatedDashboard: React.FC<ConsolidatedDashboardProps> = ({
           </div>
         )}
 
-      </div>
-
-      {/* Detailed Objective Synchronized Table */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-black text-[#0f172a] uppercase tracking-wider">
-              Tabela Consolidada de Objetivos — Sincronização em Tempo Real
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Única Fonte de Verdade: Dados derivados diretamente do Plano de Atividades de {selectedDept}.
-            </p>
-          </div>
-          <span className="text-[11px] font-black text-white bg-[#0f172a] px-3 py-1 rounded-full uppercase tracking-wider self-start sm:self-auto shadow-xs">
-            Período: {selectedPeriod}
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-slate-700">
-            <thead className="bg-[#0f172a] text-white font-bold uppercase text-[10px] tracking-wider">
-              <tr>
-                <th className="py-3.5 px-4">ID / Objetivo SMART</th>
-                <th className="py-3.5 px-4">Periodicidade & Meta</th>
-                <th className="py-3.5 px-4 text-center bg-slate-900 text-[#ff6ef6]">Cumprimento {selectedPeriod}</th>
-                <th className="py-3.5 px-4 text-center bg-slate-800 text-blue-300">Progresso Global YTD</th>
-                <th className="py-3.5 px-4 text-center">Histórico (Q1 | Q2 | Q3)</th>
-                <th className="py-3.5 px-4 text-center">Estado Auditoria</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {deptObjs.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="p-12 text-center text-slate-400 font-bold uppercase tracking-wider">
-                    Nenhum objetivo SMART registado para {selectedDept}.
-                  </td>
-                </tr>
-              ) : (
-                deptObjs.map((obj, idx) => {
-                  const periodCompliance = getPeriodCompliancePct(obj, selectedPeriod);
-                  const globalProgress = getGlobalProgressPct(obj, selectedPeriod);
-                  const status = getAuditStatus(obj, selectedPeriod);
-                  const expectedPeriodTarget = getPeriodExpectedTarget(obj, selectedPeriod);
-
-                  return (
-                    <tr key={obj.id} className={`hover:bg-slate-50/80 transition-colors ${idx % 2 === 1 ? 'bg-slate-50/30' : ''}`}>
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono font-black text-[#ff6ef6] bg-[#0f172a] px-2.5 py-0.5 rounded-md shadow-xs">
-                            {obj.id}
-                          </span>
-                          <span className="font-bold">{obj.title}</span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 font-medium text-slate-600 text-[11px]">
-                        <span className="font-bold text-slate-900 block">{obj.periodicidade}</span>
-                        <span className="text-slate-500">Meta: {obj.resultadoChave} (Previsto {selectedPeriod}: {expectedPeriodTarget})</span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center font-mono font-black text-sm bg-pink-50/40 text-[#0f172a]">
-                        <span className="bg-[#ff6ef6] text-[#0f172a] font-black px-2.5 py-1 rounded-md text-xs shadow-xs inline-block">
-                          {periodCompliance}%
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center font-mono font-black text-sm bg-blue-50/40 text-blue-900">
-                        <span className="bg-blue-600 text-white font-black px-2.5 py-1 rounded-md text-xs shadow-xs inline-block">
-                          {globalProgress}%
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center font-mono text-[11px]">
-                        <div className="flex justify-center gap-1.5">
-                          <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold border border-slate-200" title="Q1 Result">
-                            Q1: {getPeriodCompliancePct(obj, 'Q1')}%
-                          </span>
-                          <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold border border-slate-200" title="Q2 Result">
-                            Q2: {getPeriodCompliancePct(obj, 'Q2')}%
-                          </span>
-                          <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-bold border border-slate-200" title="Q3 Result">
-                            Q3: {getPeriodCompliancePct(obj, 'Q3')}%
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-center">
-                        <span className={`text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full ${
-                          status === 'Concluído'
-                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                            : status === 'Em Auditoria'
-                            ? 'bg-blue-100 text-blue-900 border border-blue-300'
-                            : 'bg-amber-100 text-amber-900 border border-amber-300'
-                        }`}>
-                          {status}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
       </div>
 
     </div>

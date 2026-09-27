@@ -1,11 +1,16 @@
 import type { SMARTObjective, DepartmentName, AuditPeriod } from '../types.ts';
 import {
   generateGoogleDocsReport,
+  buildSmartTableRowData,
   synthesizeAspectsToHighlight,
   synthesizeStrategies,
   getPeriodDateLabel
 } from '../utils/googleDocsReportGenerator.ts';
-import { computeDepartmentMetrics, computeHierarchyForPeriod } from '../utils/auditCalculations.ts';
+import {
+  computeDepartmentMetrics,
+  computeHierarchyForPeriod,
+  isObjectiveWorkedInPeriod
+} from '../utils/auditCalculations.ts';
 import { evaluateObjectiveTimeline } from '../utils/auditEvaluationEngine.ts';
 import { getInterdepartmentalImpact } from './dataStore.ts';
 import crypto from 'crypto';
@@ -300,14 +305,10 @@ export async function duplicateAndPopulateGoogleDoc(
     const metrics = computeDepartmentMetrics(objectives, department, period, manualImpact);
     const hierarchy = computeHierarchyForPeriod(objectives, department, period);
 
-    // Objectives strictly owned by department
+    // Objectives strictly owned by department (deduplicated)
     const deptObjs = objectives.filter((o) => o.primaryDepartment === department);
-    const submittedObjs = deptObjs.filter(
-      (o) => Boolean(
-        (o.submissions?.[period]?.evidenceLink && o.submissions?.[period]?.evidenceLink.trim() !== '') ||
-        (period === 'Q2' && (o.q2Achieved > 0 || (o.q2Percentage ?? 0) > 0 || o.submissions?.Q2?.evidenceLink))
-      )
-    );
+    const uniqueDeptObjs = deptObjs.filter((o, idx, arr) => arr.findIndex((x) => x.id === o.id) === idx);
+    const submittedObjs = uniqueDeptObjs.filter((o) => isObjectiveWorkedInPeriod(o, period));
 
     const bestAreaResp = hierarchy.areaRespMetrics.slice(0, 3);
     const worstAreaResp = hierarchy.areaRespMetrics.slice(-2);
@@ -483,26 +484,23 @@ export async function duplicateAndPopulateGoogleDoc(
     // 8. Row 1 replacement or empty state replacement
     if (submittedObjs.length > 0) {
       const firstObj = submittedObjs[0];
-      const timeline1 = evaluateObjectiveTimeline(firstObj);
-      const score1 = period === 'Q1' ? timeline1.q1Percentage : period === 'Q2' ? timeline1.q2Percentage : period === 'Q3' ? timeline1.q3Percentage : timeline1.finalPercentage;
-      const aspects1 = synthesizeAspectsToHighlight(firstObj, period);
-      const strat1 = synthesizeStrategies(firstObj, period, score1);
+      const row1 = buildSmartTableRowData(firstObj, period);
 
       replacements.push(
-        { find: 'E.3.1.1.', replace: firstObj.id },
-        { find: 'Auditoria e Análise Estratégica', replace: firstObj.title },
-        { find: 'Avaliar o estado desse objetivo: o que é ou não verificado através dos documentos submetidos', replace: aspects1 },
-        { find: 'O que podem fazer para melhorar. Isto se houver alguma margem de melhoria', replace: strat1 },
-        { find: 'Apontamentos acerca da definição do objetivo (alterações na periodicidade, resultado-chave, responsáveis, etc.)', replace: ' ' },
-        { find: 'Percentagem estado final (folha 0.3)', replace: `${score1}%` }
+        { find: 'E.3.1.1.', replace: row1.numero },
+        { find: 'Auditoria e Análise Estratégica', replace: row1.objetivo },
+        { find: 'Avaliar o estado desse objetivo: o que é ou não verificado através dos documentos submetidos', replace: row1.aspetos },
+        { find: 'O que podem fazer para melhorar. Isto se houver alguma margem de melhoria', replace: row1.estrategias },
+        { find: 'Apontamentos acerca da definição do objetivo (alterações na periodicidade, resultado-chave, responsáveis, etc.)', replace: '-' },
+        { find: 'Percentagem estado final (folha 0.3)', replace: row1.estado }
       );
     } else {
       replacements.push(
         { find: 'E.3.1.1.', replace: '-' },
-        { find: 'Auditoria e Análise Estratégica', replace: 'Nenhum objetivo SMART submetido com evidências para este período.' },
+        { find: 'Auditoria e Análise Estratégica', replace: 'Nenhum objetivo SMART trabalhado/submetido para este período.' },
         { find: 'Avaliar o estado desse objetivo: o que é ou não verificado através dos documentos submetidos', replace: '-' },
         { find: 'O que podem fazer para melhorar. Isto se houver alguma margem de melhoria', replace: '-' },
-        { find: 'Apontamentos acerca da definição do objetivo (alterações na periodicidade, resultado-chave, responsáveis, etc.)', replace: ' ' },
+        { find: 'Apontamentos acerca da definição do objetivo (alterações na periodicidade, resultado-chave, responsáveis, etc.)', replace: '-' },
         { find: 'Percentagem estado final (folha 0.3)', replace: '-' }
       );
     }
